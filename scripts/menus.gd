@@ -3,6 +3,8 @@ extends Control
 
 const D = preload("res://scripts/data.gd")
 const Hero = preload("res://scripts/hero.gd")
+const B = preload("res://scripts/build.gd")
+const TreeView = preload("res://scripts/tree_view.gd")
 
 var game
 var current = ""
@@ -119,6 +121,11 @@ func open_create(slot):
 	name_edit.custom_minimum_size.x = 300
 	name_edit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(name_edit)
+	var test_box = CheckBox.new()
+	test_box.text = "Test hunter: start at level 16 with all Hearts, waypoints, essence and gear"
+	test_box.focus_mode = Control.FOCUS_NONE
+	test_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(test_box)
 	var grid = GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
@@ -128,11 +135,11 @@ func open_create(slot):
 		var c = D.CLASSES[id]
 		var card = VBoxContainer.new()
 		grid.add_child(card)
-		_button(card, c.name, func(): game.new_character(id, name_edit.text.strip_edges(), slot), 300, c.color.lightened(0.35))
+		_button(card, c.name, func(): game.new_character(id, name_edit.text.strip_edges(), slot, test_box.button_pressed), 300, c.color.lightened(0.35))
 		_label(card, c.desc, Color(0.85, 0.83, 0.78), 13, 300)
 		var names = c.skills.map(func(s): return D.SKILLS[s].name)
 		_label(card, "Skills: " + ", ".join(names), Color(0.6, 0.8, 1.0), 12, 300)
-		_label(card, "Ascendancies (Stage 2): " + ", ".join(c.asc), Color(0.7, 0.62, 0.45), 12, 300)
+		_label(card, "Awakenings: " + ", ".join(B.AWAKENINGS.keys().filter(func(k): return B.AWAKENINGS[k].cls == id)), Color(0.7, 0.62, 0.45), 12, 300)
 	_button(v, "Back", open_title, 200).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 var address = ""
@@ -183,6 +190,9 @@ func open_pause():
 	var v = _start("pause", "Menu" if game.net.active() else "Paused")
 	_label(v, "Move  WASD          Aim  mouse\nAttack  left click     Skills  right click, Q, E, R\nDodge roll  Space     Flasks  1, 2\nPick up / use  F      Inventory  I\nVillage portal  T      Fullscreen  F11")
 	_button(v, "Resume", close)
+	_button(v, "Hearts  (H)", open_hearts)
+	_button(v, "Living tree  (P)", open_tree)
+	_button(v, "Awakening  (U)", open_awaken)
 	if not game.is_client():
 		_button(v, "Show invite address" if game.net.active() else "Open to friends (co-op)", func():
 			if game.open_to_friends(): open_party())
@@ -199,6 +209,85 @@ func open_dead():
 		_button(v, "Leave the game", func(): game.to_title())
 	else:
 		_button(v, "Return to the village", game.respawn)
+
+func _skill_name(i):
+	return D.SKILLS[D.CLASSES[game.hero.cls].skills[i]].name
+
+func open_hearts():
+	var v = _start("hearts", "Hearts")
+	var h = game.hero
+	var owned = h.owned_hearts()
+	_label(v, ("Each skill holds 2 Hearts." if h.heart_slots() > 1 else "Each skill holds 1 Heart (2 from level 12).") + " A Heart can be in only one skill.", Color(0.8, 0.78, 0.74), 14)
+	if owned.is_empty():
+		_label(v, "Slay a boss to claim its Heart.", Color(1, 0.8, 0.4))
+	var grid = GridContainer.new()
+	grid.columns = 5
+	v.add_child(grid)
+	_label(grid, "")
+	for i in 4:
+		_label(grid, _skill_name(i) + ("" if h.skill_unlocked(i) else "  (Lv %d)" % D.SKILL_UNLOCK[i]), Color(0.6, 0.8, 1.0), 14)
+	for id in B.HEARTS:
+		var heart = B.HEARTS[id]
+		var have = id in owned
+		_label(grid, heart.name if have else "???", heart.color if have else Color(0.4, 0.4, 0.4), 15).custom_minimum_size.x = 140
+		for i in 4:
+			var on = id in h.hearts_in(i)
+			var b = _button(grid, "In use" if on else "-", func():
+				h.set_heart(i, id)
+				game.gear_changed()
+				open_hearts(), 150, Color(0.5, 1.0, 0.5) if on else Color(0.55, 0.55, 0.55), heart.text)
+			b.custom_minimum_size.y = 30
+			b.disabled = not have
+	_label(v, "", Color.WHITE, 6)
+	for id in owned:
+		_label(v, "%s: %s" % [B.HEARTS[id].name, B.HEARTS[id].text], B.HEARTS[id].color, 13)
+	_button(v, "Close  (H)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+func open_tree():
+	var v = _start("tree", "The %s's Banyan" % D.CLASSES[game.hero.cls].name)
+	var row = _row(v)
+	for k in B.ESSENCE:
+		_label(row, "%s essence: %d     " % [B.ESSENCE_NAMES[k], game.hero.essence[k]], B.ESSENCE_COLORS[k], 16)
+	var view = TreeView.new()
+	view.menus = self
+	v.add_child(view)
+	_label(v, "Kills give essence: beasts give Blood, ghosts give Spirit, the dead give Bone. Bosses give all three.", Color(0.7, 0.68, 0.64), 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var buttons = _row(v)
+	var prune = _button(buttons, "Prune the tree (essence returned)", func():
+		game.hero.prune()
+		game.gear_changed()
+		open_tree(), 320)
+	prune.disabled = not game.world.is_town
+	if prune.disabled: prune.text = "Pruning only in the village"
+	_button(buttons, "Close  (P)", close, 200)
+
+func open_awaken():
+	var v = _start("awaken", "Awakening")
+	var h = game.hero
+	var limit = h.gift_limit()
+	var text = "Slay Skondhokata on the Burning Ghat Road to Awaken."
+	if limit == 2: text = "Choose one Awakening and two of its gifts. The Rakkhosh king holds the rest."
+	if limit == 4: text = "Your power is complete: take all four gifts of one Awakening."
+	_label(v, text, Color(1, 0.85, 0.5), 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row = _row(v)
+	for name in B.AWAKENINGS:
+		var a = B.AWAKENINGS[name]
+		if a.cls != h.cls: continue
+		var col = VBoxContainer.new()
+		row.add_child(col)
+		var mine = h.awakening == name
+		var locked = limit == 0 or (h.awakening != "" and not mine and not h.gifts.is_empty() and not game.world.is_town)
+		_label(col, name, Color(0.6, 1.0, 0.6) if mine else Color(0.95, 0.82, 0.5), 19).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		for i in a.nodes.size():
+			var taken = mine and i in h.gifts
+			var b = _button(col, ("* " if taken else "") + a.nodes[i][0], func():
+				h.take_gift(name, i)
+				game.gear_changed()
+				open_awaken(), 300, Color(0.5, 1.0, 0.5) if taken else null)
+			b.disabled = locked
+			_label(col, a.nodes[i][1], Color(0.8, 0.78, 0.74), 12, 300)
+	_label(v, "Click a gift to take or return it. Changing to another Awakening can only be done in the village.", Color(0.65, 0.65, 0.65), 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(v, "Close  (U)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 func open_waypoint():
 	var v = _start("waypoint", "Waypoint")

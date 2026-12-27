@@ -4,6 +4,7 @@ extends RefCounted
 # Positions are in tile units; view.gd turns them into isometric pixels.
 
 const D = preload("res://scripts/data.gd")
+const B = preload("res://scripts/build.gd")
 const Hero = preload("res://scripts/hero.gd")
 const Player = preload("res://scripts/player.gd")
 
@@ -11,7 +12,7 @@ signal message(text, color)
 signal sound(name)
 signal wiped  # every player is down
 signal boss_killed(area)
-signal reward(peer, kind, value)  # "xp", "gold" or "item" for one player
+signal reward(peer, kind, value)  # "xp", "gold", "item" or "essence" for one player
 
 var area_id = "town"
 var area = {}
@@ -38,6 +39,7 @@ var boss = null
 var portal = null
 var time = 0.0
 var shake = 0.0
+var later = []  # skills a spirit will repeat (Ascetic Heart)
 
 func setup(id):
 	area_id = id
@@ -171,7 +173,7 @@ func make_enemy(type, p, rare = false):
 	next_id += 1
 	var e = {"id": next_id, "type": type, "name": m.name, "ai": m.ai, "pos": p, "r": m.r, "hp": hp, "max": hp,
 		"dmg": m.dmg * (1.0 + 0.12 * (area.level - 1)), "speed": m.speed * randf_range(0.9, 1.1), "color": m.color, "el": m.el,
-		"cd": randf_range(0.5, 1.5), "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0, "flash": 0.0,
+		"cd": randf_range(0.5, 1.5), "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0, "flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0,
 		"rare": rare, "boss": false, "mods": [], "xp": int((5 + area.level * 3) * m.hp / 22.0)}
 	if rare:
 		var mods = ["Hasty", "Mighty", "Tough", "Frostbound", "Volatile"]
@@ -200,7 +202,7 @@ func _populate():
 	next_id += 1
 	boss = {"id": next_id, "type": area.boss, "name": b.name, "ai": "boss", "pos": at, "r": b.r, "hp": float(b.hp), "max": float(b.hp), "dmg": float(b.dmg),
 		"speed": b.speed, "color": b.color, "el": b.el, "cd": 2.0, "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0,
-		"flash": 0.0, "rare": false, "boss": true, "mods": [], "xp": 80 + area.level * 30, "enraged": false, "last": "", "spin": 0.0}
+		"flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0, "rare": false, "boss": true, "mods": [], "xp": 80 + area.level * 30, "enraged": false, "last": "", "spin": 0.0}
 	enemies.append(boss)
 
 # ---------- players ----------
@@ -224,13 +226,16 @@ func dodge(p, dir):
 	if p.down or p.dodge_cd > 0.0: return
 	p.dodge_dir = dir if dir.length() > 0.1 else p.facing
 	p.dodge_t = 0.26
-	p.dodge_cd = 0.75
+	p.dodge_cd = 0.75 * (1.0 - min(60, p.hero.st.dodge_cdr) / 100.0)
 	emit_sound("dodge")
 
 # slot 0 = basic attack, 1..4 = class skills
-func cast(p, slot, target):
-	if p.down or is_town or p.cds[slot] > 0.0 or p.dodge_t > 0.0: return false
+# echo = true when a spirit repeats a skill: no cost, no cooldown, half strength
+func cast(p, slot, target, echo = false):
+	if p.down or is_town: return false
+	if not echo and (p.cds[slot] > 0.0 or p.dodge_t > 0.0): return false
 	var hero = p.hero
+	var st = hero.st
 	var aim = (target - p.pos).normalized()
 	if aim == Vector2(): aim = p.facing
 	var first_zone = zones.size()
@@ -243,38 +248,63 @@ func cast(p, slot, target):
 		p.swing = 0.2
 		p.cds[0] = 1.0 / (hero.st.aps * (1.0 + p.buff_value("speed")))
 		if w.basic == "arc":
-			_arc(p, aim, 1.8 + w.get("reach", 0.0), 1.8, 1.0, basic_el)
+			_arc(p, aim, 1.8 + w.get("reach", 0.0), 1.8, 1.0, basic_el, "")
 		else:
 			_fire(p.id, p.pos, aim, 14.0, 1.0, basic_el, {})
 		emit_sound("swing")
 		return true
 	if not hero.skill_unlocked(slot - 1): return false
 	var s = D.SKILLS[D.CLASSES[hero.cls].skills[slot - 1]]
-	if p.mana < s.cost:
+	var hearts = hero.hearts_in(slot - 1)
+	var h = ",".join(hearts)  # travels with every hit this cast makes
+	var by_life = "ravenous" in hearts
+	if not echo and by_life and p.life <= s.cost * 1.2: return false
+	if not echo and not by_life and p.mana < s.cost:
 		if not texts.any(func(t): return t.text == "No mana" and t.pos.distance_to(p.pos) < 1.0): say_at(p.pos, "No mana", Color(0.4, 0.6, 1.0))
 		p.cds[slot] = 0.3
 		return false
-	p.mana -= s.cost
+	if not echo:
+		if by_life: p.life -= s.cost
+		else: p.mana -= s.cost
+		p.cds[slot] = s.cd * (1.0 - st.cdr / 100.0) / (st.speed * (1.0 + p.buff_value("speed")))
 	p.facing = aim
 	p.swing = 0.2
-	p.cds[slot] = s.cd / (hero.st.speed * (1.0 + p.buff_value("speed")))
 	var el = s.el
 	var mult = s.get("mult", 1.0)
+	if echo: mult *= 0.5
+	if "ravenous" in hearts: mult *= 1.7
+	if "demon" in hearts: mult *= 1.3
+	if s.kind in ["trap", "totem"]: mult *= 1.0 + st.deploy_dmg / 100.0
+	var size = 1.0 + st.area / 100.0 + (0.4 if "demon" in hearts else 0.0)
+	var radius = s.get("radius", 1.0) * size
+	var dur = s.get("dur", 0.0) * (1.0 + st.dur / 100.0)
 	var reach = p.pos + aim * min(p.pos.distance_to(target), 9.0)
-	match s.kind:
+	# a spirit's repeat must not move you or stack buffs
+	var kind = s.kind
+	if echo and kind in ["leap", "dash"]:
+		zones.append(_blast(p.pos, radius * 1.2, 0.0, mult, el))
+		kind = "none"
+	elif echo and kind == "buff":
+		p.life = min(st.life, p.life + st.life * 0.1)
+		kind = "none"
+	match kind:
 		"arc":
-			_arc(p, aim, s.radius, s.arc, mult, el)
+			_arc(p, aim, radius, s.arc, mult, el, h)
+			if st.aftershock > 0:
+				zones.append(_blast(p.pos + aim * radius * 0.6, radius * 0.7, 0.35, mult * 0.5, el, p.id, h))
 		"proj":
-			var n = s.count
+			var n = s.count + int(st.proj_add)
 			var full = s.get("spread", 0.0) > 6.0
 			for i in n:
 				var off = 0.0
 				if full: off = TAU * i / n
-				elif n > 1: off = lerp(-s.spread / 2.0, s.spread / 2.0, float(i) / (n - 1))
-				_fire(p.id, p.pos, aim.rotated(off), s.speed, mult, el, s)
+				elif n > 1:
+					var spread = s.get("spread", 0.25 * (n - 1))
+					off = lerp(-spread / 2.0, spread / 2.0, float(i) / (n - 1))
+				_fire(p.id, p.pos, aim.rotated(off), s.speed, mult, el, s, h, int(st.pierce), size)
 		"line":
 			for i in s.count:
-				zones.append(_blast(p.pos + aim * (1.2 + i * 1.1), s.radius, 0.07 * i, mult, el))
+				zones.append(_blast(p.pos + aim * (1.2 + i * 1.1), radius, 0.07 * i, mult, el))
 		"leap", "dash":
 			var dest = p.pos
 			var max_d = min(p.pos.distance_to(target), s.range) if s.kind == "leap" else s.range
@@ -286,31 +316,36 @@ func cast(p, slot, target):
 			if s.kind == "dash":
 				for e in enemies.duplicate():
 					var near = Geometry2D.get_closest_point_to_segment(e.pos, p.pos, dest)
-					if near.distance_to(e.pos) < s.radius + e.r: damage_enemy(p, e, mult, el)
+					if near.distance_to(e.pos) < radius + e.r: damage_enemy(p, e, mult, el, h)
 				add_fx({"kind": "beam", "a": p.pos, "b": dest, "color": D.ELEMENT_COLORS[el], "t": 0.25, "max": 0.25})
 			else:
-				zones.append(_blast(dest, s.radius, 0.0, mult, el))
+				zones.append(_blast(dest, radius, 0.0, mult, el))
+				if st.aftershock > 0: zones.append(_blast(dest, radius * 1.3, 0.4, mult * 0.5, el))
 				shake = 0.2
 			p.pos = dest
 			p.seq += 1
 		"buff":
-			p.buffs.append({"stats": s.buff, "t": s.dur, "name": s.name, "color": D.ELEMENT_COLORS[el]})
+			var power = 1.0 + st.buff_power / 100.0
+			var buff = {}
+			for k in s.buff: buff[k] = s.buff[k] * power
+			p.buffs.append({"stats": buff, "t": s.dur * (1.0 + (st.buff_dur + st.dur) / 100.0), "name": s.name, "color": D.ELEMENT_COLORS[el]})
 			add_fx({"kind": "ring", "pos": p.pos, "radius": 2.0, "color": D.ELEMENT_COLORS[el], "t": 0.4, "max": 0.4})
 		"zone":
 			var at = p.pos if s.get("self", false) else reach
-			zones.append({"pos": at, "radius": s.radius, "delay": 0.0, "dur": s.dur, "tick": s.tick, "next": 0.0, "mult": mult, "el": el, "hostile": false, "heal": s.get("heal", 0.0)})
+			zones.append({"pos": at, "radius": radius, "delay": 0.0, "dur": dur, "tick": s.tick, "next": 0.0, "mult": mult, "el": el, "hostile": false, "heal": s.get("heal", 0.0)})
 		"trap":
-			zones.append({"pos": reach, "radius": s.radius, "delay": 0.0, "dur": 12.0, "trap": true, "arm": 0.4, "mult": mult, "el": el, "hostile": false})
+			for i in 1 + int(min(1, st.extra_deploy)):
+				zones.append({"pos": reach + Vector2(i * 1.4, -i * 1.4) if not solid(reach + Vector2(i * 1.4, -i * 1.4)) else reach, "radius": radius, "delay": 0.0, "dur": 12.0, "trap": true, "arm": 0.4, "mult": mult, "el": el, "hostile": false})
 		"nova":
-			add_fx({"kind": "ring", "pos": p.pos, "radius": s.radius, "color": D.ELEMENT_COLORS[el], "t": 0.35, "max": 0.35})
+			add_fx({"kind": "ring", "pos": p.pos, "radius": radius, "color": D.ELEMENT_COLORS[el], "t": 0.35, "max": 0.35})
 			for e in enemies.duplicate():
-				if e.pos.distance_to(p.pos) < s.radius + e.r:
-					damage_enemy(p, e, mult, el)
+				if e.pos.distance_to(p.pos) < radius + e.r:
+					damage_enemy(p, e, mult, el, h)
 					e.frozen = s.get("freeze", 0.0) * (0.3 if e.boss else 1.0)
 		"chain":
 			var from = p.pos
 			var hit = []
-			for j in s.jumps:
+			for j in s.jumps + int(st.chain_add):
 				var best = null
 				var bd = s.range if j == 0 else 5.0
 				var origin = reach if j == 0 else from
@@ -323,57 +358,144 @@ func cast(p, slot, target):
 				hit.append(best)
 				add_fx({"kind": "beam", "a": from, "b": best.pos, "color": D.ELEMENT_COLORS[el], "t": 0.18, "max": 0.18})
 				from = best.pos
-				damage_enemy(p, best, mult * pow(0.9, j), el)
+				damage_enemy(p, best, mult * pow(0.9, j), el, h)
 			if hit.is_empty():
 				add_fx({"kind": "beam", "a": p.pos, "b": reach, "color": D.ELEMENT_COLORS[el], "t": 0.18, "max": 0.18})
 		"blast":
-			zones.append(_blast(reach, s.radius, s.delay, mult, el))
+			zones.append(_blast(reach, radius, s.delay, mult, el))
+			if st.aftershock > 0: zones.append(_blast(reach, radius * 1.3, s.delay + 0.4, mult * 0.5, el))
 		"totem":
-			zones.append({"pos": reach if sees(p.pos, reach) else p.pos, "radius": 0.4, "delay": 0.0, "dur": s.dur, "totem": true, "rate": s.rate, "next": 0.0, "mult": mult, "el": el, "hostile": false})
+			var spot = reach if sees(p.pos, reach) else p.pos
+			for i in 1 + int(min(1, st.extra_deploy)):
+				zones.append({"pos": spot + Vector2(i, -i) if not solid(spot + Vector2(i, -i)) else spot, "radius": 0.4, "delay": 0.0, "dur": dur, "totem": true, "rate": s.rate, "next": 0.0, "mult": mult, "el": el, "hostile": false})
+	# Hearts that act when the skill is used
+	if "thorn" in hearts:
+		var spot = p.pos if s.kind in ["nova", "buff"] else reach
+		for i in 6:
+			var at = spot + Vector2.from_angle(TAU * i / 5.0) * (0.0 if i == 5 else 1.5 * size)
+			var root = _blast(at, 1.0 * size, 0.25, mult * 0.3 if s.has("mult") else 0.6, "phys")
+			root.root = 1.2
+			zones.append(root)
+	if "night" in hearts:
+		for i in 10:
+			_fire(p.id, p.pos, Vector2.from_angle(TAU * i / 10.0), 11.0, 0.45, "cold", {"life": 0.6})
+	if "ascetic" in hearts and not echo:
+		later.append({"t": 0.6, "src": p.id, "slot": slot, "aim": target})
 	for i in range(first_zone, zones.size()):
 		zones[i].src = p.id
+		if not zones[i].has("root"): zones[i].heart = h
 	emit_sound("cast_" + el)
 	return true
 
-func _blast(p, radius, delay, mult, el, src = 0):
-	return {"pos": p, "radius": radius, "delay": delay, "total": delay, "dur": 0.0, "blast": true, "mult": mult, "el": el, "hostile": false, "src": src}
+func _blast(p, radius, delay, mult, el, src = 0, heart = ""):
+	return {"pos": p, "radius": radius, "delay": delay, "total": delay, "dur": 0.0, "blast": true, "mult": mult, "el": el, "hostile": false, "src": src, "heart": heart}
 
-func _arc(p, aim, radius, width, mult, el):
+func _arc(p, aim, radius, width, mult, el, h):
 	add_fx({"kind": "arc", "pos": p.pos, "dir": aim, "radius": radius, "width": width, "color": D.ELEMENT_COLORS[el], "t": 0.15, "max": 0.15})
 	for e in enemies.duplicate():
 		var d = e.pos - p.pos
 		if d.length() < radius + e.r and (d.length() < 0.8 or abs(aim.angle_to(d)) < width / 2.0) and sees(p.pos, e.pos):
-			damage_enemy(p, e, mult, el)
+			damage_enemy(p, e, mult, el, h)
 
-func _fire(src, from, dir, speed, mult, el, s):
-	shots.append({"src": src, "pos": from + dir * 0.4, "vel": dir * speed, "mult": mult, "el": el, "hostile": false, "pierce": s.get("pierce", 0),
-		"explode": s.get("explode", 0.0), "r": s.get("size", 0.25), "life": s.get("life", 1.1), "hit": []})
+func _fire(src, from, dir, speed, mult, el, s, h = "", pierce = 0, size = 1.0):
+	shots.append({"src": src, "pos": from + dir * 0.4, "vel": dir * speed, "mult": mult, "el": el, "hostile": false, "pierce": s.get("pierce", 0) + pierce,
+		"explode": s.get("explode", 0.0) * size, "r": s.get("size", 0.25), "life": s.get("life", 1.1), "hit": [], "heart": h})
 
 # ---------- damage to monsters, loot ----------
-func damage_enemy(p, e, mult, el):
+func damage_enemy(p, e, mult, el, h = ""):
 	if p == null or e.hp <= 0: return
 	var st = p.hero.st
 	var dmg = randf_range(st.min, st.max) * mult
-	var inc = st.inc_dmg + p.buff_value("dmg") * 100.0 + (st.inc_phys if el == "phys" else st.inc_elem)
+	var inc = st.inc_dmg + p.buff_value("dmg") * 100.0 + (st.inc_phys if el == "phys" else st.inc_elem) + st.get("dmg_" + el, 0)
 	dmg *= 1.0 + inc / 100.0
+	var more = 1.0 + st.dmg_more / 100.0
+	if el in ["fire", "cold", "light"]: more *= 1.0 + st.elem_more / 100.0
+	if e.boss or e.rare: more *= 1.0 + st.boss_more / 100.0
+	if e.hp >= e.max * 0.99: more *= 1.0 + st.vs_full / 100.0
+	if e.chill > 0 or e.frozen > 0: more *= 1.0 + st.vs_chilled / 100.0
+	if p.life < st.life * 0.5: more *= 1.0 + st.low_life / 100.0 * clamp((0.5 - p.life / st.life) * 2.5, 0.0, 1.0)
+	if p.moving: more *= 1.0 + st.moving / 100.0
+	more *= 1.0 + st.far / 100.0 * clamp((p.pos.distance_to(e.pos) - 3.0) / 5.0, 0.0, 1.0)
+	if e.shock > 0: more *= 1.2
+	dmg *= more
 	var crit = randf() * 100.0 < st.crit
-	if crit: dmg *= 1.8
+	if crit: dmg *= 1.8 + st.crit_multi / 100.0
 	e.hp -= dmg
 	e.flash = 0.08
+	e.src = p.id
 	if e.state == "idle": e.state = "chase"
 	say_at(e.pos + Vector2(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2)), str(int(ceil(dmg))), Color(1, 0.8, 0.2) if crit else D.ELEMENT_COLORS[el], crit)
-	if st.leech > 0:
-		p.life = min(st.life, p.life + min(dmg * st.leech / 100.0, st.life * 0.06))
+	# ailments
+	var dot = 1.0 + st.dot / 100.0
+	if randf() * 100.0 < st.ignite:
+		e.burn = max(e.burn, dmg * 0.25 * dot); e.burn_t = 3.0
+	if randf() * 100.0 < st.poison:
+		e.venom += dmg * 0.12 * dot; e.venom_t = 4.0
+	if randf() * 100.0 < st.chill: e.chill = 2.0
+	if randf() * 100.0 < st.freeze_chance: e.frozen = max(e.frozen, 0.25 if e.boss else 1.0)
+	if randf() * 100.0 < st.shock: e.shock = 3.0
+	var heal = dmg * st.leech / 100.0
+	if h != "":
+		var hearts = h.split(",")
+		if "hungry" in hearts:
+			heal += dmg * 0.04
+			if not e.boss: e.pos = slide(e.pos, (p.pos - e.pos).normalized() * min(1.2, max(0.0, e.pos.distance_to(p.pos) - 1.2)), e.r)
+		if "weeping" in hearts and p.proc.get("weeping", 0.0) <= 0.0:
+			p.proc.weeping = 0.8
+			zones.append({"pos": e.pos, "radius": 1.6 * (1.0 + st.area / 100.0), "delay": 0.0, "dur": 3.0, "tick": 0.4, "next": 0.2, "mult": 0.25, "el": "chaos", "hostile": false, "heal": 0.0, "src": p.id, "heart": ""})
+		if "headless" in hearts and p.proc.get("headless", 0.0) <= 0.0:
+			p.proc.headless = 0.25
+			var others = enemies.filter(func(o): return o != e and o.hp > 0 and o.pos.distance_to(e.pos) < 5.0)
+			for o in others.slice(0, 2):
+				add_fx({"kind": "beam", "a": e.pos, "b": o.pos, "color": D.ELEMENT_COLORS.light, "t": 0.18, "max": 0.18})
+				proc_damage(p, o, dmg * 0.45, "light")
+	if heal > 0:
+		p.life = min(st.life, p.life + min(heal, st.life * 0.06))
 	emit_sound("hit")
-	if e.hp <= 0: _kill(e)
+	if e.hp > 0 and not e.boss and e.hp < e.max * st.cull / 100.0: e.hp = 0
+	if e.hp <= 0 and e in enemies: _kill(e)
+
+# flat damage from effects: no crits, ailments or Hearts, so nothing loops
+func proc_damage(p, e, amount, el):
+	if e.hp <= 0: return
+	e.hp -= amount
+	e.flash = 0.08
+	if p != null: e.src = p.id
+	if e.state == "idle": e.state = "chase"
+	say_at(e.pos + Vector2(randf_range(-0.3, 0.3), 0), str(int(ceil(amount))), D.ELEMENT_COLORS[el])
+	if e.hp <= 0 and e in enemies: _kill(e)
+
+func _burst_zone(at, radius, amount, el, src):
+	zones.append({"pos": at, "radius": radius, "delay": 0.05, "total": 0.05, "dur": 0.0, "blast": true, "flat": amount, "el": el, "hostile": false, "src": src})
+
+func _on_death(e):
+	var p = players.get(e.src)
+	if p == null or p.down: return
+	var st = p.hero.st
+	if st.explode > 0: _burst_zone(e.pos, 2.0, e.max * st.explode / 100.0, "fire", p.id)
+	if st.shatter > 0 and (e.chill > 0 or e.frozen > 0): _burst_zone(e.pos, 2.2, e.max * st.shatter / 100.0, "cold", p.id)
+	if st.spread > 0 and e.venom > 0:
+		for o in enemies:
+			if o.pos.distance_to(e.pos) < 3.0:
+				o.venom = max(o.venom, e.venom); o.venom_t = 4.0; o.src = p.id
+	if st.kill_heal > 0: p.life = min(st.life, p.life + st.life * st.kill_heal / 100.0)
+	if st.rage > 0:
+		p.rage = min(6.0, p.rage + 1.0)
+		p.rage_t = 4.0
 
 # Everyone in the party gets experience and their own loot.
 func _kill(e):
 	enemies.erase(e)
+	_on_death(e)
 	add_fx({"kind": "burst", "pos": e.pos, "color": e.color, "t": 0.4, "max": 0.4, "seed": randi()})
 	var lv = area.level
 	for p in players.values():
-		if e.xp > 0: reward.emit(p.id, "xp", e.xp)
+		if e.xp > 0:
+			reward.emit(p.id, "xp", e.xp)
+			if e.boss:
+				for k in B.ESSENCE: reward.emit(p.id, "essence", [k, 8 + lv])
+			else:
+				reward.emit(p.id, "essence", [B.MONSTER_ESSENCE[e.type], 6 if e.rare else 1])
 		for i in 2:
 			p.flasks[i] = min(3.0, p.flasks[i] + (1.0 if e.boss else (0.6 if e.rare else 0.12)))
 		if e.rare or e.boss: trigger_charm(p, "elite")
@@ -391,6 +513,7 @@ func _kill(e):
 		zones.append({"pos": e.pos, "radius": 2.0, "delay": 1.1, "total": 1.1, "dur": 0.0, "blast": true, "dmg": e.dmg * 1.5, "el": "fire", "hostile": true})
 	if e.boss:
 		boss = null
+		for o in enemies: o.hp = 0
 		enemies.clear()
 		shots.clear()
 		zones = zones.filter(func(z): return not z.hostile)
@@ -441,6 +564,9 @@ func hurt(p, amount, el):
 	if el != "phys":
 		trigger_charm(p, el)
 		if p.immune.get(el, 0.0) > 0.0: return
+	if randf() * 100.0 < st.evade:
+		say_at(p.pos, "Evade", Color(0.8, 0.9, 1.0))
+		return
 	if randf() * 100.0 < st.block:
 		say_at(p.pos, "Block", Color(0.8, 0.8, 0.8))
 		return
@@ -450,7 +576,7 @@ func hurt(p, amount, el):
 	else:
 		amount *= 1.0 - st["res_" + el] / 100.0
 	if amount > st.life * 0.15: trigger_charm(p, "bighit")
-	amount *= 1.0 - p.buff_value("guard")
+	amount *= (1.0 - p.buff_value("guard")) * (1.0 - st.less_taken / 100.0)
 	p.life -= amount
 	if p == local: shake = max(shake, 0.12)
 	say_at(p.pos, str(int(ceil(amount))), Color(1, 0.3, 0.25))
@@ -489,7 +615,7 @@ func move_player(p, dt, move):
 		if p.dodge_t > 0.0: p.pos = slide(p.pos, p.dodge_dir * 11.0 * dt, 0.3)
 		p.moving = true
 	elif move.length() > 0.1:
-		p.pos = slide(p.pos, move.normalized() * p.hero.st.move * (1.0 + p.buff_value("move")) * dt, 0.3)
+		p.pos = slide(p.pos, move.normalized() * p.hero.st.move * (1.0 + p.buff_value("move") + p.rage * 0.03) * dt, 0.3)
 		p.facing = move.normalized()
 		p.moving = true
 
@@ -508,13 +634,34 @@ func _update_player(p, dt):
 			p.life = st.life * 0.4
 			say_at(p.pos, "Revived", Color(0.6, 1.0, 0.6), true)
 		return
-	p.life = min(st.life, p.life + st.regen * dt)
+	for k in p.proc: p.proc[k] = max(0.0, p.proc[k] - dt)
+	if p.rage_t > 0.0:
+		p.rage_t -= dt
+		for i in p.cds.size(): p.cds[i] = max(0.0, p.cds[i] - dt * p.rage * 0.05)
+		if p.rage_t <= 0.0: p.rage = 0.0
+	if st.aura > 0 and not is_town:
+		p.aura_t -= dt
+		if p.aura_t <= 0.0:
+			p.aura_t = 0.5
+			for e in enemies.duplicate():
+				if e.pos.distance_to(p.pos) < 2.6 * (1.0 + st.area / 100.0) + e.r and sees(p.pos, e.pos):
+					proc_damage(p, e, (st.min + st.max) * 0.25 * st.aura * (1.0 + st.inc_elem / 100.0), "fire")
+	if st.storm > 0 and not is_town:
+		p.storm_t -= dt
+		if p.storm_t <= 0.0:
+			p.storm_t = 1.0
+			var near = enemies.filter(func(e): return e.state != "idle" and e.pos.distance_to(p.pos) < 8.0)
+			if not near.is_empty():
+				var e = near[randi() % near.size()]
+				add_fx({"kind": "beam", "a": e.pos + Vector2(-3, -3), "b": e.pos, "color": D.ELEMENT_COLORS.light, "t": 0.2, "max": 0.2})
+				proc_damage(p, e, (st.min + st.max) * 0.5 * st.storm * (1.0 + (st.inc_elem + st.dmg_light) / 100.0), "light")
+	p.life = min(st.life, p.life + (st.regen + st.life * st.regen_pct / 100.0) * dt)
 	p.mana = min(st.mana, p.mana + st.mregen * dt)
 	for i in 2:
 		if p.flask_heal[i] > 0.0:
 			var step = min(dt, p.flask_heal[i])
 			p.flask_heal[i] -= step
-			if i == 0: p.life = min(st.life, p.life + st.life * 0.5 * step / 1.2)
+			if i == 0: p.life = min(st.life, p.life + st.life * 0.5 * (1.0 + st.flask / 100.0) * step / 1.2)
 			else: p.mana = min(st.mana, p.mana + st.mana * 0.6 * step / 1.2)
 	for d in drops.duplicate():
 		if d.has("gold") and d.owner == p.id and d.pos.distance_to(p.pos) < 1.3:
@@ -525,6 +672,10 @@ func _update_player(p, dt):
 
 func update(dt):
 	tick_visuals(dt)
+	for l in later: l.t -= dt
+	for l in later.filter(func(x): return x.t <= 0.0):
+		if players.has(l.src): cast(players[l.src], l.slot, l.aim, true)
+	later = later.filter(func(x): return x.t > 0.0)
 	for p in players.values():
 		_update_player(p, dt)
 	for e in enemies.duplicate():
@@ -537,6 +688,24 @@ func _enemy_shot(from, dir, speed, dmg, el, r = 0.22, life_t = 3.0):
 
 func _update_enemy(e, dt):
 	e.flash = max(0.0, e.flash - dt)
+	e.chill = max(0.0, e.chill - dt)
+	e.shock = max(0.0, e.shock - dt)
+	var dps = 0.0
+	if e.burn_t > 0.0:
+		e.burn_t -= dt
+		dps += e.burn
+	else: e.burn = 0.0
+	if e.venom_t > 0.0:
+		e.venom_t -= dt
+		dps += e.venom
+	else: e.venom = 0.0
+	e.ail = (1 if e.burn > 0 else 0) | (2 if e.venom > 0 else 0) | (4 if e.chill > 0 else 0) | (8 if e.shock > 0 else 0)
+	if dps > 0.0:
+		e.hp -= dps * dt
+		if e.hp <= 0.0:
+			_kill(e)
+			return
+	if e.chill > 0.0: dt *= 0.65  # chilled enemies move and act slower
 	if e.frozen > 0.0:
 		e.frozen -= dt
 		return
@@ -709,14 +878,14 @@ func _update_shots(dt):
 			for e in enemies.duplicate():
 				if e.id in s.hit or e.pos.distance_to(s.pos) > e.r + s.r: continue
 				s.hit.append(e.id)
-				if s.explode <= 0.0: damage_enemy(players.get(s.src), e, s.mult, s.el)
+				if s.explode <= 0.0: damage_enemy(players.get(s.src), e, s.mult, s.el, s.heart)
 				if s.pierce > 0: s.pierce -= 1
 				else:
 					gone = true
 					break
 		if gone:
 			if not s.hostile and s.explode > 0.0:
-				zones.append(_blast(s.pos - s.vel * dt, s.explode, 0.0, s.mult, s.el, s.src))
+				zones.append(_blast(s.pos - s.vel * dt, s.explode, 0.0, s.mult, s.el, s.src, s.heart))
 			shots.erase(s)
 
 func _update_zones(dt):
@@ -731,7 +900,11 @@ func _update_zones(dt):
 				_hurt_around(z.pos, z.radius + 0.2, z.dmg, z.el)
 			else:
 				for e in enemies.duplicate():
-					if e.pos.distance_to(z.pos) < z.radius + e.r: damage_enemy(players.get(z.src), e, z.mult, z.el)
+					if e.pos.distance_to(z.pos) < z.radius + e.r:
+						if z.has("flat"): proc_damage(players.get(z.src), e, z.flat, z.el)
+						else:
+							if z.has("root"): e.frozen = max(e.frozen, z.root * (0.25 if e.boss else 1.0))
+							damage_enemy(players.get(z.src), e, z.mult, z.el, z.get("heart", ""))
 			zones.erase(z)
 			continue
 		z.dur -= dt
@@ -745,14 +918,14 @@ func _update_zones(dt):
 		elif z.has("trap"):
 			z.arm -= dt
 			if z.arm <= 0.0 and enemies.any(func(e): return e.pos.distance_to(z.pos) < 1.4 + e.r):
-				zones.append(_blast(z.pos, z.radius, 0.0, z.mult, z.el, z.src))
+				zones.append(_blast(z.pos, z.radius, 0.0, z.mult, z.el, z.src, z.get("heart", "")))
 				z.dur = 0.0
 		elif z.has("totem"):
 			z.next -= dt
 			if z.next <= 0.0:
 				for e in enemies:
 					if e.pos.distance_to(z.pos) < 9.0 and sees(z.pos, e.pos):
-						_fire(z.src, z.pos, (e.pos - z.pos).normalized(), 13.0, z.mult, z.el, {})
+						_fire(z.src, z.pos, (e.pos - z.pos).normalized(), 13.0, z.mult, z.el, {}, z.get("heart", ""))
 						z.next = z.rate
 						break
 		else:
@@ -763,7 +936,7 @@ func _update_zones(dt):
 					_hurt_around(z.pos, z.radius, z.dmg, z.el)
 				else:
 					for e in enemies.duplicate():
-						if e.pos.distance_to(z.pos) < z.radius + e.r: damage_enemy(players.get(z.src), e, z.mult, z.el)
+						if e.pos.distance_to(z.pos) < z.radius + e.r: damage_enemy(players.get(z.src), e, z.mult, z.el, z.get("heart", ""))
 					if z.heal > 0.0:
 						for p in players.values():
 							if not p.down and p.pos.distance_to(z.pos) < z.radius:

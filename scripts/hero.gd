@@ -2,6 +2,7 @@ extends RefCounted
 # The character: level, gear, item generation, derived stats and saving.
 
 const D = preload("res://scripts/data.gd")
+const B = preload("res://scripts/build.gd")
 
 const SLOTS = ["weapon", "offhand", "helm", "body", "gloves", "boots", "belt", "amulet", "ring1", "ring2", "charm1", "charm2", "charm3"]
 const RARITY_NAMES = ["Normal", "Magic", "Rare", "Unique"]
@@ -15,7 +16,12 @@ var char_name = "Hero"
 var level = 1
 var xp = 0
 var gold = 0
-var passive_points = 0  # spent on the passive tree in Stage 2
+var essence = {"blood": 0, "spirit": 0, "bone": 0}
+var grown = {}  # "branch_tier" -> which fruit (0 or 1)
+var hearts = {}  # skill index "0".."3" -> list of heart ids
+var awakening = ""
+var gifts = []  # indices of the Awakening gifts taken
+var sandbox = false  # test hunter: everything unlocked
 var gear = {}
 var bag = []
 var unlocked = ["saltshore"]
@@ -143,7 +149,6 @@ func gain_xp(amount):
 	while xp >= xp_needed() and level < MAX_LEVEL:
 		xp -= xp_needed()
 		level += 1
-		passive_points += 1
 		gained += 1
 	if gained > 0: recalc()
 	return gained
@@ -177,14 +182,20 @@ func recalc():
 	for s in gear:
 		for k in gear[s].stats:
 			t[k] = t.get(k, 0) + gear[s].stats[k]
+	for stats in build_stats():
+		for k in stats:
+			t[k] = t.get(k, 0) + stats[k]
+	var all_res = t.get("res_all", 0)
+	for k in ["res_fire", "res_cold", "res_light", "res_chaos"]:
+		t[k] = t.get(k, 0) + all_res
 	var strn = c.str + (level - 1) * (2 if c.str >= 14 else 1) + t.get("str", 0)
 	var dex = c.dex + (level - 1) * (2 if c.dex >= 14 else 1) + t.get("dex", 0)
 	var intel = c.int + (level - 1) * (2 if c.int >= 13 else 1) + t.get("int", 0)
 	var w = gear["weapon"]
 	st = {
 		"str": strn, "dex": dex, "int": intel,
-		"life": c.life + (level - 1) * 14 + strn * 2 + t.get("life", 0),
-		"mana": c.mana + (level - 1) * 4 + intel + t.get("mana", 0),
+		"life": int((c.life + (level - 1) * 14 + strn * 2 + t.get("life", 0)) * (1.0 + t.get("life_pct", 0) / 100.0)),
+		"mana": int((c.mana + (level - 1) * 4 + intel + t.get("mana", 0)) * (1.0 + t.get("mana_pct", 0) / 100.0)),
 		"min": w.min + t.get("add_dmg", 0) + level, "max": w.max + t.get("add_dmg", 0) + level * 2,
 		"aps": w.aps * (1.0 + (t.get("speed", 0) + dex * 0.2) / 100.0),
 		"speed": 1.0 + (t.get("speed", 0) + dex * 0.2) / 100.0,
@@ -192,8 +203,8 @@ func recalc():
 		"inc_dmg": t.get("inc_dmg", 0) + (strn + intel + dex) * 0.25,
 		"inc_elem": t.get("inc_elem", 0) + intel * 0.3,
 		"inc_phys": strn * 0.3,
-		"armor": t.get("armor", 0) + strn,
-		"block": t.get("block", 0),
+		"armor": (t.get("armor", 0) + strn) * (1.0 + t.get("armor_pct", 0) / 100.0),
+		"block": min(75, t.get("block", 0)),
 		"res_fire": min(75, t.get("res_fire", 0)), "res_cold": min(75, t.get("res_cold", 0)),
 		"res_light": min(75, t.get("res_light", 0)), "res_chaos": min(75, t.get("res_chaos", 0)),
 		"move": 4.6 * (1.0 + t.get("move", 0) / 100.0),
@@ -202,12 +213,115 @@ func recalc():
 		"leech": t.get("leech", 0),
 		"rarity": t.get("rarity", 0) / 100.0,
 	}
+	# everything else from the tree and Awakening, read by world.gd
+	for k in EXTRA:
+		st[k] = t.get(k, 0)
+	st.evade = min(60, st.evade)
+	st.less_taken = min(60, st.less_taken)
+	st.cdr = min(50, st.cdr)
+
+const EXTRA = ["cdr", "crit_multi", "dmg_fire", "dmg_light", "dmg_chaos", "dmg_phys", "dot", "poison", "evade", "pierce", "kill_heal",
+	"flask", "elem_more", "dmg_more", "less_taken", "far", "moving", "low_life", "vs_full", "vs_chilled", "boss_more",
+	"deploy_dmg", "extra_deploy", "explode", "shatter", "spread", "rage", "storm", "aura", "aftershock", "proj_add",
+	"chain_add", "buff_dur", "buff_power", "area", "dur", "ignite", "chill", "freeze_chance", "shock", "cull", "dodge_cdr", "regen_pct"]
+
+# the stat blocks granted by grown tree nodes and Awakening gifts
+func build_stats():
+	var out = []
+	var tree = B.TREES[cls]
+	for key in grown:
+		var parts = key.split("_")
+		var tier = tree[int(parts[0])].tiers[int(parts[1])]
+		out.append(tier[clampi(grown[key], 0, tier.size() - 1)][1])
+	if awakening != "" and B.AWAKENINGS.has(awakening):
+		for i in gifts:
+			out.append(B.AWAKENINGS[awakening].nodes[i][2])
+	return out
+
+# ---------- Hearts ----------
+func owned_hearts():
+	if sandbox: return B.HEARTS.keys()
+	var out = []
+	for boss in killed:
+		for area in [D.AREAS.get(boss)]:
+			if area != null: out.append(B.heart_of(area.boss))
+	return out
+
+func heart_slots():
+	return 2 if level >= 12 else 1
+
+func hearts_in(skill):
+	return hearts.get(str(skill), [])
+
+# a Heart can only be in one skill at a time
+func set_heart(skill, heart):
+	var list = hearts_in(skill).duplicate()
+	if heart in list:
+		list.erase(heart)
+	else:
+		for k in hearts:
+			hearts[k].erase(heart)
+		list = hearts_in(skill).duplicate()
+		list.append(heart)
+		while list.size() > heart_slots(): list.pop_front()
+	hearts[str(skill)] = list
+
+# ---------- living tree ----------
+func tier_grown(branch, tier):
+	return grown.has("%d_%d" % [branch, tier])
+
+func can_grow(branch, tier):
+	if tier_grown(branch, tier) or (tier > 0 and not tier_grown(branch, tier - 1)): return false
+	return essence[B.ESSENCE[branch]] >= B.TIER_COST[tier]
+
+func grow(branch, tier, fruit):
+	if not can_grow(branch, tier): return false
+	essence[B.ESSENCE[branch]] -= B.TIER_COST[tier]
+	grown["%d_%d" % [branch, tier]] = fruit
+	recalc()
+	return true
+
+func prune():
+	for key in grown:
+		var parts = key.split("_")
+		essence[B.ESSENCE[int(parts[0])]] += B.TIER_COST[int(parts[1])]
+	grown = {}
+	recalc()
+
+# ---------- Awakening ----------
+func gift_limit():
+	if sandbox or "keep" in killed: return 4
+	return 2 if "gallows" in killed else 0
+
+func take_gift(name, i):
+	if gift_limit() == 0: return
+	if awakening != name:
+		awakening = name
+		gifts = []
+	if i in gifts: gifts.erase(i)
+	elif gifts.size() < gift_limit(): gifts.append(i)
+	recalc()
+
+# a ready-made hunter for trying things out
+func make_sandbox():
+	sandbox = true
+	level = 16
+	gold = 5000
+	for k in B.ESSENCE: essence[k] = 220
+	unlocked = D.ACTS[0].areas.duplicate()
+	for s in ["weapon", "body", "helm", "boots", "gloves", "amulet"]:
+		var it = roll_item(12, 0.0, "shield" if s == "offhand" else s, 2)
+		if s == "weapon":
+			while it.type != D.CLASSES[cls].weapon:
+				it = roll_item(12, 0.0, s, 2)
+		gear[s] = it
+	recalc()
 
 func skill_unlocked(i):
 	return level >= D.SKILL_UNLOCK[i]
 
 # ---------- saving ----------
-const FIELDS = ["cls", "char_name", "level", "xp", "gold", "passive_points", "gear", "bag", "unlocked", "killed"]
+const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "gear", "bag", "unlocked", "killed"]
 
 static func path(i):
 	return "user://hero%d.json" % i
@@ -221,7 +335,13 @@ func to_dict():
 func from_dict(d):
 	for f in FIELDS:
 		if d.has(f): set(f, d[f])
-	level = int(level); xp = int(xp); gold = int(gold); passive_points = int(passive_points)
+	level = int(level); xp = int(xp); gold = int(gold)
+	for k in B.ESSENCE: essence[k] = int(essence.get(k, 0))
+	for k in grown: grown[k] = int(grown[k])
+	gifts = gifts.map(func(i): return int(i))
+	# characters from before living trees start with essence to match their level
+	if not d.has("essence"):
+		for k in B.ESSENCE: essence[k] = (level - 1) * 6
 	for item in gear.values() + bag:
 		_fix_ints(item)
 	recalc()

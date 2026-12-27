@@ -24,6 +24,11 @@ var swing = 0.0  # attack animation timer
 var seq = 0  # raised whenever the host moves a remote player (leap, dash, travel)
 var held = 0  # remote player's held skill buttons, one bit per slot
 var aim = Vector2()
+var proc = {}  # cooldowns of Heart effects
+var aura_t = 0.0
+var storm_t = 0.0
+var rage = 0.0  # stacks from kills
+var rage_t = 0.0
 
 func setup(peer, h):
 	id = peer

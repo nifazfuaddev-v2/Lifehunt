@@ -1,9 +1,21 @@
-LIFEHUNT  -  Stage 2 (co-op)
+LIFEHUNT  -  Stage 3 (Hearts, living trees, Awakenings)
 
 PLAY (Windows 10/11, 64-bit)
   Extract everything, then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+NEW IN STAGE 3
+  Hearts (H)      Each boss you kill gives its Heart. Fit one into a skill to
+                  change how it works; skills take a second Heart at level 12.
+                  Bosses you already killed count.
+  Living tree (P) Monsters give Blood, Spirit and Bone essence. Spend it to
+                  grow fruit on your class's banyan. Prune it in the village
+                  to get the essence back.
+  Awakening (U)   Defeat Skondhokata for your first two gifts and the
+                  Rakkhosh King for all four. Each class has 3 Awakenings.
+  Test hunter     Tick this when creating a character to start at level 16
+                  with every Heart, waypoint, essence and gear.
 
 CO-OP (2 to 4 players, everyone needs this same version)
   1. Everyone installs Radmin VPN (radmin-vpn.com).
@@ -29,6 +41,7 @@ CONTROLS
   Left click attack  Right click, Q, E, R skills (unlock at levels 1, 2, 5, 8)
   Space dodge roll   1 life flask, 2 mana flask
   F pick up / use    I inventory     T village portal
+  H Hearts           P living tree   U Awakening
   Esc menu           F11 fullscreen
 
 EDIT THE GAME
@@ -38,10 +51,10 @@ EDIT THE GAME
 
 SAVES
   %APPDATA%\Godot\app_userdata\Lifehunt
-  Stage 1 characters are copied over the first time you start this version.
+  Characters from earlier stages carry over. Old characters get starting
+  essence for their level.
 
 ROADMAP
-  Stage 3  Hearts, living trees, 18 Awakenings
   Stage 4  Stagger, perfect dodge, crafting, reworked Act 1
   Stage 5  Acts 2 and 3
   Stage 6  Acts 4 and 5 (40 bosses)

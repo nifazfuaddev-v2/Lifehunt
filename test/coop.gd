@@ -97,6 +97,8 @@ func host():
 	await play(1.0, false)
 	check(g.world.players.size() == 2 and g.world.area_id == "reedmire", "party travelled together")
 	var boss = g.world.boss
+	check(g.guests[gid].essence.spirit + g.guests[gid].essence.blood > 0, "guest earns essence")
+	check(g.guests[gid].hearts_in(0) == ["hungry"], "guest's Heart reaches the host")
 	for p in g.world.players.values():
 		p.pos = boss.pos + Vector2(3, 3); p.seq += 1; p.refill()
 	boss.state = "chase"
@@ -140,9 +142,16 @@ func client():
 	var t = 0.0
 	var bag0 = g.hero.bag.size()
 	var shot_taken = false
+	var fitted = false
 	while g.world != null and t < 90.0:
 		seen[g.world.area_id] = true
 		var me = g.world.local
+		if not fitted and "saltshore" in g.hero.killed: pass
+		if not fitted and t > 1.0:
+			fitted = true
+			g.hero.killed.append("saltshore")
+			g.hero.set_heart(0, "hungry")
+			g.gear_changed()
 		max_players = max(max_players, g.world.players.size())
 		max_shots = max(max_shots, g.world.shots.size())
 		if me.down: was_down = true
@@ -162,4 +171,5 @@ func client():
 	check(h.bag.size() > bag0, "loot saved in own file")
 	check("reedmire" in h.killed and "gallows" in h.unlocked, "boss kill and waypoint saved in own file")
 	check(h.xp > 0 or h.level > 1, "experience saved in own file")
+	check(h.essence.spirit + h.essence.blood + h.essence.bone > 0 and h.hearts_in(0) == ["hungry"], "essence and Heart saved in own file")
 	check(g.hero == null and g.menus.current == "title", "returned to title when host left")

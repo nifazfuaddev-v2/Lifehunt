@@ -1,6 +1,7 @@
 extends Node
 const D = preload("res://scripts/data.gd")
 const Hero = preload("res://scripts/hero.gd")
+const B = preload("res://scripts/build.gd")
 var g
 
 func shot(name):
@@ -49,6 +50,8 @@ func _ready():
 			w.damage_enemy(me, boss, 100.0, "phys")
 			assert(w.portal != null and id in g.hero.killed, "boss kill " + id)
 		print(cls, " ok, unlocked ", g.hero.unlocked.size(), " bag ", g.hero.bag.size())
+	builds()
+	await screens()
 	g.enter("saltshore")
 	var w2 = g.world
 	w2.local.pos = w2.enemies[0].pos + Vector2(2, 2)
@@ -70,6 +73,89 @@ func _ready():
 	DirAccess.remove_absolute(Hero.path(0))
 	print("DONE")
 	get_tree().quit()
+
+# every Heart on every skill, every Awakening gift, every tree fruit
+func builds():
+	for cls in D.CLASSES:
+		g.new_character(cls, "", 0, true)
+		var h = g.hero
+		assert(h.sandbox and h.owned_hearts().size() == 8, "test hunter")
+		var fight = func(seconds):
+			var w = g.world
+			var me = w.local
+			var t = 0.0
+			while t < seconds:
+				if w.enemies.size() < 6:
+					for i in 8: w.make_enemy("brute", me.pos + Vector2.from_angle(i) * 2.5, i == 0)
+				me.life = g.hero.st.life; me.mana = g.hero.st.mana; me.down = false
+				for i in 5: w.cast(me, i, w.enemies[0].pos if not w.enemies.is_empty() else me.pos + Vector2(2, 0))
+				w.update(0.05); t += 0.05
+		var heart_ids = B.HEARTS.keys()
+		for i in heart_ids.size():
+			for skill in 4:
+				h.hearts = {}
+				h.set_heart(skill, heart_ids[i])
+				h.set_heart(skill, heart_ids[(i + 1) % 8])
+				assert(h.hearts_in(skill).size() == 2, "two sockets")
+				g.enter("saltshore")
+				for k in g.world.enemies.duplicate(): g.world.enemies.erase(k)
+				fight.call(2.5)
+		h.set_heart(0, "demon"); h.set_heart(1, "demon")
+		assert(not "demon" in h.hearts_in(0), "one skill per heart")
+		for name in B.AWAKENINGS:
+			if B.AWAKENINGS[name].cls != cls: continue
+			h.awakening = ""; h.gifts = []
+			for i in 4: h.take_gift(name, i)
+			assert(h.gifts.size() == 4)
+			g.enter("gallows")
+			g.world.enemies.clear()
+			fight.call(8.0)
+		for fruit in 2:
+			h.prune()
+			for k in B.ESSENCE: h.essence[k] = 500
+			var base = h.st.duplicate()
+			for br in 3:
+				for tier in 5:
+					var n = B.TREES[cls][br].tiers[tier].size()
+					assert(h.grow(br, tier, min(fruit, n - 1)), "grow")
+					for key in B.TREES[cls][br].tiers[tier][min(fruit, n - 1)][1]:
+						assert(key in ["str", "int", "dex", "res_all", "regen", "mregen", "speed", "move", "crit", "inc_dmg", "inc_elem", "life_pct", "mana_pct", "armor_pct", "block", "leech", "res_fire", "res_cold", "res_light", "res_chaos"] or key in Hero.EXTRA, "unknown stat " + key)
+			assert(h.st != base)
+			g.enter("saltshore")
+			fight.call(5.0)
+		print(cls, " builds ok")
+	# a Stage 2 character gets essence for the levels already earned
+	var old = Hero.new()
+	old.create("shade", "Old", 2)
+	var d = old.to_dict()
+	for k in ["essence", "grown", "hearts", "awakening", "gifts", "sandbox"]: d.erase(k)
+	d.level = 11; d.killed = ["saltshore", "gallows"]; d["passive_points"] = 10
+	var up = Hero.new(); up.from_dict(d)
+	assert(up.essence.blood == 60 and up.owned_hearts().size() == 2 and up.gift_limit() == 2, "old save")
+
+func screens():
+	g.new_character("arcanist", "Mira", 0, true)
+	for i in 3:
+		g.hero.grow(i, 0, 0); g.hero.grow(i, 1, 0)
+	g.hero.grow(0, 2, 1); g.hero.grow(2, 2, 0)
+	g.hero.set_heart(0, "night"); g.hero.set_heart(0, "demon"); g.hero.set_heart(2, "headless")
+	g.hero.take_gift("Pyromancer", 0); g.hero.take_gift("Pyromancer", 2)
+	g.gear_changed()
+	g.menus.open_hearts(); await shot("hearts")
+	g.menus.open_tree(); await shot("tree")
+	g.menus.open_awaken(); await shot("awaken")
+	g.menus.open_create(1); await shot("create")
+	g.menus.close()
+	g.enter("reedmire")
+	var w = g.world
+	var me = w.local
+	me.pos = w.enemies[0].pos + Vector2(3, 3)
+	for i in 6: w.make_enemy("wretch", me.pos + Vector2.from_angle(i) * 2.5).state = "chase"
+	for i in 22:
+		me.life = g.hero.st.life
+		w.cast(me, 1, me.pos + Vector2(-2, -2)); w.cast(me, 3, me.pos + Vector2(-2, -2))
+		w.update(0.03)
+	await shot("powers")
 
 # A simple bot with starter-to-expected gear: walks the area, fights, circles the boss.
 func balance():

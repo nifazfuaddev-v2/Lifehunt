@@ -337,6 +337,12 @@ func _draw_enemy(e):
 	var f = iso((near.pos if near != null else world.local.pos) - e.pos).x
 	var k = e.r / 0.38
 	var top = 48.0 * k
+	if e.ail & 1: c = c.lerp(Color(1.0, 0.45, 0.1), 0.35)
+	if e.ail & 2: c = c.lerp(Color(0.5, 0.9, 0.2), 0.35)
+	if e.ail & 4: c = c.lerp(Color(0.55, 0.8, 1.0), 0.45)
+	if e.ail & 8: draw_polyline(_ellipse(e.pos, e.r + 0.08, 9), Color(1, 0.95, 0.35, 0.8), 1.5)
+	if e.ail & 1:
+		for i in 3: draw_circle(s + Vector2(sin(world.time * 7 + i * 2) * 9, -18 - fmod(world.time * 40 + i * 11, 30)), 2.5, Color(1.0, 0.6, 0.15, 0.85))
 	if e.rare: draw_polyline(_ellipse(e.pos, e.r + 0.15), Color(1, 0.85, 0.3), 2.0)
 	if e.state in ["windup", "melee"]:
 		draw_polyline(_ellipse(e.pos, e.r + 0.3), Color(1, 0.2, 0.15), 3.0)

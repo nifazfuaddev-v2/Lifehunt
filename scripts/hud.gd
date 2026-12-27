@@ -2,6 +2,7 @@ extends Control
 # In-game overlay: life and mana orbs, skill bar, boss bar, minimap, messages.
 
 const D = preload("res://scripts/data.gd")
+const B = preload("res://scripts/build.gd")
 
 var game
 var font
@@ -64,8 +65,12 @@ func _draw():
 			name = s.name
 			color = D.ELEMENT_COLORS[s.el]
 			locked = not h.skill_unlocked(i - 1)
-			if me.mana < s.cost and not locked: color = color.darkened(0.55)
+			if me.mana < s.cost and not locked and not "ravenous" in h.hearts_in(i - 1): color = color.darkened(0.55)
 		draw_rect(r, color if not locked else Color(0.3, 0.3, 0.3), false, 2.0)
+		if i > 0:
+			var fitted = h.hearts_in(i - 1)
+			for j in fitted.size():
+				draw_circle(r.position + Vector2(10 + j * 14, 0), 5.5, B.HEARTS[fitted[j]].color)
 		if locked:
 			_text(r.get_center() + Vector2(0, 0), "Lv %d" % D.SKILL_UNLOCK[i - 1], Color(0.55, 0.55, 0.55), 14)
 		else:
@@ -100,8 +105,8 @@ func _draw():
 	draw_rect(Rect2(0, sz.y - 5, sz.x, 5), Color(0, 0, 0, 0.8))
 	draw_rect(Rect2(0, sz.y - 5, sz.x * h.xp / float(h.xp_needed()), 5), Color(0.85, 0.7, 0.3))
 	_text(Vector2(14, 26), "%s  -  Level %d %s" % [h.char_name, h.level, D.CLASSES[h.cls].name], Color.WHITE, 16, false)
-	_text(Vector2(14, 48), "Gold %d    Passive points saved %d" % [h.gold, h.passive_points], Color(1, 0.85, 0.4), 14, false)
-	_text(Vector2(14, sz.y - 162), "I inventory   T village   Esc menu", Color(0.65, 0.65, 0.65), 12, false)
+	_text(Vector2(14, 48), "Gold %d    Essence: %d blood, %d spirit, %d bone" % [h.gold, h.essence.blood, h.essence.spirit, h.essence.bone], Color(1, 0.85, 0.4), 14, false)
+	_text(Vector2(14, sz.y - 162), "I bag   H hearts   P tree   U awaken   T village", Color(0.65, 0.65, 0.65), 12, false)
 	_text(Vector2(sz.x / 2, 26), w.area.name, Color(0.9, 0.85, 0.65), 18)
 	if not w.is_town:
 		_minimap(w, sz)

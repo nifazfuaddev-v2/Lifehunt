@@ -6,6 +6,7 @@ extends Node
 # gold stay in their own save file.
 
 const D = preload("res://scripts/data.gd")
+const B = preload("res://scripts/build.gd")
 const Hero = preload("res://scripts/hero.gd")
 const World = preload("res://scripts/world.gd")
 const Sync = preload("res://scripts/sync.gd")
@@ -15,7 +16,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Menus = preload("res://scripts/menus.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
-const VERSION = 2  # both sides must match
+const VERSION = 3  # both sides must match
 
 var hero = null
 var world = null
@@ -60,13 +61,18 @@ func is_client():
 	return net.active() and not net.hosting
 
 # ---------- characters and travel ----------
-func new_character(cls, name, slot):
+func new_character(cls, name, slot, test_hunter = false):
 	hero = Hero.new()
 	hero.create(cls, name if name != "" else D.CLASSES[cls].name, slot)
+	if test_hunter: hero.make_sandbox()
 	parked = null
 	restock()
-	enter("saltshore")
-	hud.add_message("Hunt down the Mechho Bhoot at the far end of the island", Color(1, 0.9, 0.6))
+	if test_hunter:
+		enter("town")
+		hud.add_message("Test hunter ready: press H for Hearts, P for your tree, U to Awaken", Color(1, 0.9, 0.6))
+	else:
+		enter("saltshore")
+		hud.add_message("Hunt down the Mechho Bhoot at the far end of the island", Color(1, 0.9, 0.6))
 	_save()
 
 func load_hero(slot):
@@ -163,12 +169,14 @@ func _on_reward(peer, kind, value):
 	var h = guests[peer]
 	if kind == "xp" and h.gain_xp(value) > 0 and world.players.has(peer): world.players[peer].refill()
 	if kind == "item": h.bag.append(value)
+	if kind == "essence": h.essence[value[0]] += value[1]
 	net.send(peer, {"t": "reward", "kind": kind, "value": value})
 
 # something for the character on this computer
 func gain(kind, value):
 	match kind:
 		"gold": hero.gold += value
+		"essence": hero.essence[value[0]] += value[1]
 		"item":
 			hero.bag.append(value)
 			sfx.play("pickup")
@@ -184,7 +192,11 @@ func gain(kind, value):
 					hud.add_message("New skill: " + D.SKILLS[D.CLASSES[hero.cls].skills[i]].name, Color(0.6, 0.9, 1.0))
 
 func record_kill(id):
-	if not id in hero.killed: hero.killed.append(id)
+	if not id in hero.killed:
+		hero.killed.append(id)
+		var heart = B.heart_of(D.AREAS[id].boss)
+		if not hero.sandbox: hud.add_message("You claimed the %s  (press H)" % B.HEARTS[heart].name, B.HEARTS[heart].color)
+		if id == "gallows" and not hero.sandbox: hud.add_message("You can now Awaken  (press U)", Color(1, 0.75, 0.4))
 	for n in D.AREAS[id].next:
 		if not n in hero.unlocked:
 			hero.unlocked.append(n)
@@ -226,7 +238,7 @@ func to_title(note = ""):
 	view.queue_redraw()
 	menus.open_title(note)
 
-# call after equipping or removing gear
+# call after changing gear, Hearts, tree or Awakening
 func gear_changed():
 	var p = world.local
 	p.life = min(p.life, hero.st.life)
@@ -281,6 +293,16 @@ func _read_hero(d):
 		if not it is Dictionary or not it.get("stats") is Dictionary: return null
 		if s.begins_with("charm") and not D.CHARMS.has(it.get("type", "")): return null
 	var h = Hero.new()
+	for k in ["essence", "grown", "hearts"]:
+		if d.has(k) and not d[k] is Dictionary: return null
+	if not d.get("gifts", []) is Array: return null
+	for key in d.get("grown", {}):
+		var parts = str(key).split("_")
+		if parts.size() != 2 or int(parts[0]) < 0 or int(parts[0]) > 2 or int(parts[1]) < 0 or int(parts[1]) > 4: return null
+	for list in d.get("hearts", {}).values():
+		if not list is Array or list.any(func(x): return not B.HEARTS.has(x)): return null
+	if d.get("awakening", "") != "" and not B.AWAKENINGS.has(d.awakening): return null
+	if d.get("gifts", []).any(func(i): return int(i) < 0 or int(i) > 3): return null
 	h.from_dict(d)
 	h.level = clampi(h.level, 1, Hero.MAX_LEVEL)
 	h.char_name = str(h.char_name).left(16)
@@ -415,12 +437,15 @@ func _unhandled_input(ev):
 		return
 	if world == null: return
 	if menus.visible:
-		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory")):
+		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory") or (ev.physical_keycode == KEY_H and menus.current == "hearts") or (ev.physical_keycode == KEY_P and menus.current == "tree") or (ev.physical_keycode == KEY_U and menus.current == "awaken")):
 			menus.close()
 		return
 	match ev.physical_keycode:
 		KEY_ESCAPE: menus.open_pause()
 		KEY_I: menus.open_inventory()
+		KEY_H: menus.open_hearts()
+		KEY_P: menus.open_tree()
+		KEY_U: menus.open_awaken()
 		KEY_F: interact()
 		KEY_T: to_town()
 		KEY_1: _flask(0)
