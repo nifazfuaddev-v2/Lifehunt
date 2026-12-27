@@ -1,0 +1,498 @@
+extends Node
+# Glue: input, travel between areas, saving and co-op.
+#
+# Co-op: the host's computer runs the world. Joined players send their position
+# and button presses, and get snapshots back. Each player's character, bag and
+# gold stay in their own save file.
+
+const D = preload("res://scripts/data.gd")
+const Hero = preload("res://scripts/hero.gd")
+const World = preload("res://scripts/world.gd")
+const Sync = preload("res://scripts/sync.gd")
+const Net = preload("res://scripts/net.gd")
+const View = preload("res://scripts/view.gd")
+const Hud = preload("res://scripts/hud.gd")
+const Menus = preload("res://scripts/menus.gd")
+const Sfx = preload("res://scripts/sfx.gd")
+
+const VERSION = 2  # both sides must match
+
+var hero = null
+var world = null
+var parked = null  # area left behind through a town portal
+var stock = []
+var view
+var hud
+var menus
+var sfx
+var net
+var guests = {}  # host: peer id -> Hero copy
+var send_timer = 0.0
+var autosave = 0.0
+var headless_test = false
+
+func _ready():
+	randomize()
+	Hero.import_old_saves()
+	view = View.new(); add_child(view)
+	var layer = CanvasLayer.new(); add_child(layer)
+	hud = Hud.new(); hud.game = self; layer.add_child(hud)
+	menus = Menus.new(); menus.game = self; layer.add_child(menus)
+	sfx = Sfx.new(); add_child(sfx)
+	net = Net.new(); add_child(net)
+	net.joined.connect(_on_joined)
+	net.peer_left.connect(_on_peer_left)
+	net.received.connect(_on_message)
+	net.failed.connect(_on_net_failed)
+	get_tree().set_auto_accept_quit(false)
+	menus.open_title()
+
+func _notification(what):
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save()
+		net.close()
+		get_tree().quit()
+
+func _save():
+	if hero != null: hero.save()
+
+func is_client():
+	return net.active() and not net.hosting
+
+# ---------- characters and travel ----------
+func new_character(cls, name, slot):
+	hero = Hero.new()
+	hero.create(cls, name if name != "" else D.CLASSES[cls].name, slot)
+	parked = null
+	restock()
+	enter("saltshore")
+	hud.add_message("Hunt down the Mechho Bhoot at the far end of the island", Color(1, 0.9, 0.6))
+	_save()
+
+func load_hero(slot):
+	hero = Hero.new()
+	if not hero.load_slot(slot): return false
+	parked = null
+	restock()
+	return true
+
+func continue_slot(slot):
+	if load_hero(slot): enter("town")
+
+func restock():
+	stock = []
+	for i in 8:
+		var it = Hero.roll_item(hero.level + 1, 0.3)
+		if it.rarity == 3: it = Hero.roll_item(hero.level + 1, 0.0, "", 2)
+		stock.append(it)
+
+func _attach(w):
+	world = w
+	view.world = w
+
+func _new_world(id):
+	var w = World.new()
+	w.message.connect(announce)
+	w.sound.connect(sfx.play)
+	w.wiped.connect(_on_wiped)
+	w.boss_killed.connect(_on_boss_killed)
+	w.reward.connect(_on_reward)
+	w.setup(id)
+	return w
+
+# put everyone in the party into a world (new, or the one left by town portal)
+func _move_party(w):
+	_attach(w)
+	var everyone = {1: hero}
+	everyone.merge(guests)
+	var i = 0
+	for peer in everyone:
+		var p = w.players.get(peer)
+		if p == null:
+			p = w.add_player(peer, everyone[peer])
+		else:
+			p.refill()
+			p.pos = w.spawn_point()
+		if not w.solid(p.pos + Vector2(i * 0.8, 0)): p.pos += Vector2(i * 0.8, 0)
+		p.seq += 1
+		i += 1
+	w.local = w.players[1]
+	for peer in guests:
+		net.send(peer, Sync.area_message(w, peer))
+
+func enter(id):
+	_move_party(_new_world(id))
+	menus.close()
+
+func travel(id):
+	if is_client(): return
+	parked = null
+	enter(id)
+	_save()
+
+func to_town():
+	if world.is_town: return
+	if is_client():
+		hud.add_message("Only the host can open a town portal", Color(0.8, 0.8, 0.8))
+		return
+	parked = world
+	enter("town")
+	restock()
+	_tell_guests({"t": "restock"})
+	_save()
+
+func return_through_portal():
+	var w = parked
+	parked = null
+	_move_party(w)
+
+func announce(text, color):
+	hud.add_message(text, color)
+	_tell_guests({"t": "msg", "text": text, "color": color})
+
+func _tell_guests(msg):
+	for peer in guests:
+		net.send(peer, msg)
+
+func _on_reward(peer, kind, value):
+	if peer == 1:
+		gain(kind, value)
+		return
+	if not guests.has(peer): return
+	# keep the host's copy in step so stats are right, then tell the player
+	var h = guests[peer]
+	if kind == "xp" and h.gain_xp(value) > 0 and world.players.has(peer): world.players[peer].refill()
+	if kind == "item": h.bag.append(value)
+	net.send(peer, {"t": "reward", "kind": kind, "value": value})
+
+# something for the character on this computer
+func gain(kind, value):
+	match kind:
+		"gold": hero.gold += value
+		"item":
+			hero.bag.append(value)
+			sfx.play("pickup")
+		"xp":
+			if hero.gain_xp(value) > 0:
+				var p = world.local
+				p.life = hero.st.life
+				p.mana = hero.st.mana
+				world.texts.append({"pos": p.pos, "text": "LEVEL %d" % hero.level, "color": Color(1, 0.9, 0.4), "t": 0.9, "big": true})
+				sfx.play("level")
+				var i = D.SKILL_UNLOCK.find(hero.level)
+				if i >= 0:
+					hud.add_message("New skill: " + D.SKILLS[D.CLASSES[hero.cls].skills[i]].name, Color(0.6, 0.9, 1.0))
+
+func record_kill(id):
+	if not id in hero.killed: hero.killed.append(id)
+	for n in D.AREAS[id].next:
+		if not n in hero.unlocked:
+			hero.unlocked.append(n)
+			hud.add_message("Waypoint unlocked: " + D.AREAS[n].name, Color(0.5, 0.85, 1.0))
+	if id == "keep":
+		hud.add_message("ACT 1 COMPLETE", Color(1, 0.85, 0.3))
+	else:
+		hud.add_message("The hunt is done! Step to the portal and press F", Color(1, 0.9, 0.6))
+	_save()
+
+func _on_boss_killed(id):
+	record_kill(id)
+	_tell_guests({"t": "kill", "area": id})
+
+func _on_wiped():
+	menus.open_dead()
+	_tell_guests({"t": "wiped"})
+
+func _penalty():
+	hero.gold -= int(hero.gold * 0.1)
+
+func respawn():
+	if is_client(): return
+	_penalty()
+	_tell_guests({"t": "penalty"})
+	parked = null
+	enter("town")
+	_save()
+
+func to_title(note = ""):
+	_save()
+	net.close()
+	guests = {}
+	hero = null
+	world = null
+	parked = null
+	hud.log_lines = []
+	view.world = null
+	view.queue_redraw()
+	menus.open_title(note)
+
+# call after equipping or removing gear
+func gear_changed():
+	var p = world.local
+	p.life = min(p.life, hero.st.life)
+	p.mana = min(p.mana, hero.st.mana)
+	if is_client(): net.send(1, {"t": "hero", "hero": hero.to_dict()})
+
+# ---------- co-op ----------
+func open_to_friends():
+	if net.active(): return true
+	if not net.host():
+		hud.add_message("Could not open port %d. Is another copy already hosting?" % Net.PORT, Color(1, 0.5, 0.4))
+		return false
+	hud.add_message("Your game is open. Friends can join now.", Color(0.6, 1.0, 0.6))
+	return true
+
+func host_slot(slot):
+	continue_slot(slot)
+	if open_to_friends(): menus.open_party()
+
+func join_game(slot, address):
+	if not load_hero(slot): return
+	if not net.join(address.strip_edges()):
+		hero = null
+		menus.open_coop("That address is not valid.")
+		return
+	menus.open_connecting(address)
+
+func _on_joined():
+	net.send(1, {"t": "hello", "version": VERSION, "hero": hero.to_dict()})
+
+func _on_net_failed(reason):
+	to_title(reason)
+
+func _on_peer_left(id):
+	if not net.hosting:
+		to_title("The host closed the game.")
+		return
+	if not guests.has(id): return
+	announce(guests[id].char_name + " left the hunt", Color(0.8, 0.8, 0.8))
+	guests.erase(id)
+	for w in [world, parked]:
+		if w != null: w.remove_player(id)
+	if not world.players.is_empty() and world.players.values().all(func(o): return o.down): _on_wiped()
+
+# A guest's character data comes over the network, so check it before using it.
+func _read_hero(d):
+	if not d is Dictionary or not D.CLASSES.has(d.get("cls", "")): return null
+	var gear = d.get("gear")
+	if not gear is Dictionary or not gear.get("weapon") is Dictionary or not D.WEAPONS.has(gear.weapon.get("type", "")): return null
+	for s in gear:
+		var it = gear[s]
+		if not it is Dictionary or not it.get("stats") is Dictionary: return null
+		if s.begins_with("charm") and not D.CHARMS.has(it.get("type", "")): return null
+	var h = Hero.new()
+	h.from_dict(d)
+	h.level = clampi(h.level, 1, Hero.MAX_LEVEL)
+	h.char_name = str(h.char_name).left(16)
+	h.recalc()
+	return h
+
+func _on_message(id, msg):
+	if net.hosting: _host_message(id, msg)
+	else: _client_message(msg)
+
+func _host_message(id, msg):
+	if msg.t == "hello":
+		if msg.get("version") != VERSION:
+			net.send(id, {"t": "refused", "why": "The host has a different version of Lifehunt."})
+			return
+		var h = _read_hero(msg.get("hero"))
+		if h == null or guests.has(id): return
+		guests[id] = h
+		var p = world.add_player(id, h)
+		var host_p = world.players[1]
+		p.pos = host_p.pos
+		p.seq += 1
+		net.send(id, Sync.area_message(world, id))
+		announce(h.char_name + " joined the hunt", Color(0.6, 1.0, 0.6))
+		return
+	if not guests.has(id) or not world.players.has(id): return
+	var p = world.players[id]
+	match msg.t:
+		"in":
+			if msg.area != world.area_id: return
+			p.held = msg.held
+			p.aim = msg.aim
+			if msg.seq == p.seq and not p.down:
+				# trust the player's own movement, within reason
+				if p.pos.distance_to(msg.pos) < 4.0 and not world.solid(msg.pos): p.pos = msg.pos
+				else: p.seq += 1
+				p.facing = msg.facing
+				p.moving = msg.moving
+				p.dodge_t = msg.dodge_t
+		"flask": world.use_flask(p, clampi(msg.i, 0, 1))
+		"pickup": world.pick_up(p)
+		"dodged": sfx.play("dodge")
+		"hero":
+			var h = _read_hero(msg.get("hero"))
+			if h == null: return
+			guests[id] = h
+			p.hero = h
+			p.life = min(p.life, h.st.life)
+			p.mana = min(p.mana, h.st.mana)
+
+func _client_message(msg):
+	match msg.t:
+		"area":
+			var w = Sync.make_mirror(msg, hero)
+			_attach(w)
+			menus.close()
+		"snap":
+			if world != null: Sync.apply(world, msg, sfx)
+		"reward":
+			if world != null: gain(msg.kind, msg.value)
+		"msg": hud.add_message(msg.text, msg.color)
+		"kill": record_kill(msg.area)
+		"restock": restock()
+		"wiped": menus.open_dead()
+		"penalty":
+			_penalty()
+			menus.close()
+		"refused": to_title(str(msg.why))
+
+# host: send everyone what the world looks like now
+func _broadcast():
+	if not guests.is_empty():
+		for peer in guests:
+			net.send(peer, Sync.snapshot(world, peer, world.out_fx, world.out_texts, world.out_sounds), false)
+	world.out_fx = []
+	world.out_texts = []
+	world.out_sounds = []
+
+# ---------- input ----------
+func interaction():
+	if world == null: return ""
+	var p = world.local
+	if world.is_town:
+		if p.pos.distance_to(Vector2(7, 7)) < 2.0: return "vendor"
+		if p.pos.distance_to(Vector2(13, 7)) < 2.0: return "waypoint"
+		if (parked != null or (is_client() and world.portal != null)) and p.pos.distance_to(Vector2(10, 14)) < 2.0: return "return"
+	elif world.portal != null and p.pos.distance_to(world.portal) < 2.0:
+		return "portal"
+	if world.item_near(p) != null: return "item"
+	return ""
+
+func prompt():
+	if menus.visible or world == null: return ""
+	var p = world.local
+	if p.down: return "You are down. A friend can revive you by standing beside you."
+	var what = interaction()
+	if is_client() and what in ["waypoint", "return", "portal"]: return "Only the host chooses where the party goes"
+	match what:
+		"vendor": return "F  -  Trade"
+		"waypoint": return "F  -  Travel"
+		"return": return "F  -  Return to " + parked.area.name
+		"portal": return "F  -  Go to the village  (the waypoint has the next area)"
+		"item": return "F  -  Pick up"
+	if world.is_town and parked != null:
+		return "Your return portal is at the south end of the village"
+	return ""
+
+func interact():
+	var what = interaction()
+	if what == "vendor": menus.open_vendor()
+	elif what == "item":
+		if world.local.hero.bag.size() >= Hero.BAG_SIZE:
+			hud.add_message("Your bag is full. Sell something in the village.", Color(1, 0.5, 0.4))
+		elif is_client(): net.send(1, {"t": "pickup"})
+		else: world.pick_up(world.local)
+	elif is_client(): return
+	elif what == "waypoint": menus.open_waypoint()
+	elif what == "return": return_through_portal()
+	elif what == "portal":
+		parked = null
+		enter("town")
+		restock()
+		_tell_guests({"t": "restock"})
+		_save()
+		menus.open_waypoint()
+
+func _unhandled_input(ev):
+	if not (ev is InputEventKey and ev.pressed and not ev.echo): return
+	if ev.physical_keycode == KEY_F11:
+		var full = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	if world == null: return
+	if menus.visible:
+		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory")):
+			menus.close()
+		return
+	match ev.physical_keycode:
+		KEY_ESCAPE: menus.open_pause()
+		KEY_I: menus.open_inventory()
+		KEY_F: interact()
+		KEY_T: to_town()
+		KEY_1: _flask(0)
+		KEY_2: _flask(1)
+		KEY_SPACE:
+			var before = world.local.dodge_t
+			world.dodge(world.local, _move_dir())
+			if is_client() and world.local.dodge_t > before: net.send(1, {"t": "dodged"})
+
+func _flask(i):
+	if is_client(): net.send(1, {"t": "flask", "i": i})
+	else: world.use_flask(world.local, i)
+
+func _move_dir():
+	var s = Vector2()
+	if menus.visible: return s
+	if Input.is_physical_key_pressed(KEY_W): s.y -= 1
+	if Input.is_physical_key_pressed(KEY_S): s.y += 1
+	if Input.is_physical_key_pressed(KEY_A): s.x -= 1
+	if Input.is_physical_key_pressed(KEY_D): s.x += 1
+	if s == Vector2(): return s
+	return View.uniso(s.normalized()).normalized()
+
+func _held_buttons():
+	var held = 0
+	if menus.visible: return held
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): held |= 1
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): held |= 2
+	if Input.is_physical_key_pressed(KEY_Q): held |= 4
+	if Input.is_physical_key_pressed(KEY_E): held |= 8
+	if Input.is_physical_key_pressed(KEY_R): held |= 16
+	return held
+
+func _process(dt):
+	if world == null: return
+	# a solo game pauses while a menu is open; a shared one keeps running
+	if menus.visible and not net.active(): return
+	dt = min(dt, 0.05)
+	step(dt, _move_dir(), _held_buttons(), view.mouse_world())
+	autosave += dt
+	if autosave > 20.0:
+		autosave = 0.0
+		_save()
+
+func step(dt, move, held, aim):
+	var me = world.local
+	world.move_player(me, dt, move)
+	send_timer += dt
+	if is_client():
+		world.tick_visuals(dt)
+		Sync.glide(world, dt)
+		if send_timer >= 0.033:
+			send_timer = 0.0
+			net.send(1, {"t": "in", "area": world.area_id, "pos": me.pos, "facing": me.facing, "moving": me.moving,
+				"dodge_t": me.dodge_t, "seq": me.seq, "held": held, "aim": aim}, false)
+		return
+	me.held = held
+	me.aim = aim
+	for p in world.players.values():
+		if p != me:
+			p.dodge_cd = 0.0
+			p.dodge_t = max(0.0, p.dodge_t - dt)
+		for slot in 5:
+			if p.held & (1 << slot): world.cast(p, slot, p.aim)
+	if world.is_town and parked != null:
+		world.portal = Vector2(10, 14)
+	world.update(dt)
+	if net.active():
+		if send_timer >= 0.05:
+			send_timer = 0.0
+			_broadcast()
+	else:
+		world.out_fx = []
+		world.out_texts = []
+		world.out_sounds = []

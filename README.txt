@@ -1,0 +1,48 @@
+LIFEHUNT  -  Stage 2 (co-op)
+
+PLAY (Windows 10/11, 64-bit)
+  Extract everything, then double-click Lifehunt.exe.
+  The game is not code-signed, so Windows may show "Windows protected your PC".
+  Click "More info", then "Run anyway".
+
+CO-OP (2 to 4 players, everyone needs this same version)
+  1. Everyone installs Radmin VPN (radmin-vpn.com).
+  2. One person creates a Radmin network; the others join it.
+  3. HOST: on the title screen choose "Co-op with friends", then Host.
+     (Or press Esc during a solo game and choose "Open to friends".)
+     Allow Lifehunt through the Windows firewall, ticking both boxes.
+     Send your friends the address the game shows (it starts with 26.).
+  4. FRIENDS: make a character first, then "Co-op with friends", type the
+     host's address and press Join.
+
+  The host chooses where the party goes (waypoint, portals) and the game keeps
+  running while menus are open. Each player keeps their own loot, gold and
+  progress. If you are knocked down, a friend revives you by standing beside
+  you. If everyone is down, the party returns to the village.
+
+  If joining fails: check both are in the same Radmin network, the host is
+  already in the game, and Lifehunt is allowed in Windows Firewall
+  (UDP port 24567).
+
+CONTROLS
+  WASD move          Mouse aim
+  Left click attack  Right click, Q, E, R skills (unlock at levels 1, 2, 5, 8)
+  Space dodge roll   1 life flask, 2 mana flask
+  F pick up / use    I inventory     T village portal
+  Esc menu           F11 fullscreen
+
+EDIT THE GAME
+  Install Godot 4.4 (godotengine.org), Import the project folder, press F5.
+  Content is in scripts/data.gd. Networking is in scripts/net.gd (swap the
+  connection there to add a relay server).
+
+SAVES
+  %APPDATA%\Godot\app_userdata\Lifehunt
+  Stage 1 characters are copied over the first time you start this version.
+
+ROADMAP
+  Stage 3  Hearts, living trees, 18 Awakenings
+  Stage 4  Stagger, perfect dodge, crafting, reworked Act 1
+  Stage 5  Acts 2 and 3
+  Stage 6  Acts 4 and 5 (40 bosses)
+  Stage 7  The Hunt, music, polish
