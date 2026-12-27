@@ -7,12 +7,12 @@ const World = preload("res://scripts/world.gd")
 const Player = preload("res://scripts/player.gd")
 
 const PLAYER_FIELDS = ["pos", "facing", "life", "mana", "cds", "buffs", "charm_cd", "flasks", "down", "revive", "seq", "moving", "swing", "dodge_t", "rage"]
-const ENEMY_FIELDS = ["id", "type", "name", "pos", "r", "hp", "max", "color", "el", "state", "dir", "frozen", "flash", "rare", "boss", "mods", "ail"]
+const ENEMY_FIELDS = ["id", "type", "name", "pos", "r", "hp", "max", "color", "el", "state", "dir", "frozen", "flash", "rare", "boss", "mods", "ail", "beast", "stag", "broken"]
 
 # ---------- host side ----------
 static func area_message(w, peer):
 	return {"t": "area", "id": w.area_id, "W": w.W, "H": w.H, "grid": w.grid, "rooms": w.rooms, "you": peer,
-		"pos": w.players[peer].pos, "seq": w.players[peer].seq}
+		"pos": w.players[peer].pos, "seq": w.players[peer].seq, "props": w.props}
 
 static func snapshot(w, peer, fx, texts, sounds):
 	var players = []
@@ -34,7 +34,7 @@ static func snapshot(w, peer, fx, texts, sounds):
 		if s.pos.distance_to(here) > 22.0: continue
 		shots.append([s.pos, s.vel, s.el, s.hostile, s.r])
 	return {"t": "snap", "area": w.area_id, "players": players, "enemies": enemies, "shots": shots, "zones": w.zones,
-		"drops": w.drops.filter(func(d): return d.owner == peer), "portal": w.portal, "fx": fx, "texts": texts, "sounds": sounds}
+		"drops": w.drops.filter(func(d): return d.owner == peer), "portal": w.portal, "props": w.props, "fx": fx, "texts": texts, "sounds": sounds}
 
 # ---------- joined player side ----------
 static func make_mirror(msg, hero):
@@ -42,7 +42,7 @@ static func make_mirror(msg, hero):
 	w.area_id = msg.id
 	w.is_town = msg.id == "town"
 	w.area = D.AREAS[msg.id] if D.AREAS.has(msg.id) else {"name": "Dighi Village", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
-	w.W = msg.W; w.H = msg.H; w.grid = msg.grid; w.rooms = msg.rooms
+	w.W = msg.W; w.H = msg.H; w.grid = msg.grid; w.rooms = msg.rooms; w.props = msg.props
 	var p = Player.new()
 	p.setup(msg.you, hero)
 	p.pos = msg.pos
@@ -104,6 +104,7 @@ static func apply(w, msg, sfx):
 	w.zones = msg.zones
 	w.drops = msg.drops
 	w.portal = msg.portal
+	w.props = msg.props
 	w.fx.append_array(msg.fx)
 	w.texts.append_array(msg.texts)
 	for s in msg.sounds: sfx.play(s)

@@ -76,6 +76,8 @@ func _draw():
 	if world.is_town:
 		things.append([14.0, "npc", [Vector2(7, 7), "Vendor", Color(0.8, 0.6, 0.2)]])
 		things.append([20.0, "npc", [Vector2(13, 7), "Waypoint", Color(0.3, 0.7, 1.0)]])
+		things.append([18.0, "npc", [Vector2(6, 12), "Smith", Color(0.55, 0.25, 0.2)]])
+	for l in world.props: things.append([l.pos.x + l.pos.y, "offering", l])
 	if world.portal != null:
 		things.append([world.portal.x + world.portal.y, "npc", [world.portal, "Portal", Color(0.6, 0.4, 1.0)]])
 	for p in world.players.values(): things.append([p.pos.x + p.pos.y, "hero", p])
@@ -94,6 +96,7 @@ func _draw():
 			"drop": _draw_drop(t[2])
 			"npc": _draw_npc(t[2])
 			"totem": _draw_totem(t[2])
+			"offering": _draw_offering(t[2])
 	for s in world.shots: _draw_shot(s)
 	for f in world.fx:
 		if f.kind in ["beam", "burst"]: _draw_fx(f)
@@ -348,6 +351,13 @@ func _draw_enemy(e):
 		draw_polyline(_ellipse(e.pos, e.r + 0.3), Color(1, 0.2, 0.15), 3.0)
 		if e.state == "windup":
 			draw_line(s, iso(e.pos + e.dir * 7.0) + cam, Color(1, 0.2, 0.15, 0.55), max(6.0, e.r * 40))
+	if e.broken > 0.0:  # stars circle a staggered enemy
+		draw_polyline(_ellipse(e.pos, e.r + 0.4), Color(1.0, 0.85, 0.3, 0.9), 3.0)
+		for i in 3:
+			var a = world.time * 5.0 + TAU * i / 3.0
+			draw_circle(s + Vector2(cos(a) * 20, -top - 6 + sin(a) * 7), 3.5, Color(1.0, 0.9, 0.35))
+	if e.beast:
+		draw_polyline(_ellipse(e.pos, e.r + 0.28 + 0.05 * sin(world.time * 6)), Color(0.95, 0.3, 0.55), 2.5)
 	if e.boss:
 		_draw_boss(e, s, c, f)
 		return
@@ -390,7 +400,7 @@ func _draw_enemy(e):
 	if e.hp < e.max or e.rare:
 		_bar(s + Vector2(0, -top - 6), 34.0, e.hp / e.max)
 	if e.rare:
-		_label(s + Vector2(0, -top - 12), " ".join(e.mods) + " " + e.name, Color(1, 0.88, 0.35), 13)
+		_label(s + Vector2(0, -top - 12), e.name if e.beast else " ".join(e.mods) + " " + e.name, Color(1.0, 0.55, 0.7) if e.beast else Color(1, 0.88, 0.35), 14 if e.beast else 13)
 
 func _bar(p, w, k):
 	draw_rect(Rect2(p - Vector2(w / 2, 0), Vector2(w, 5)), Color(0, 0, 0, 0.7))
@@ -537,11 +547,28 @@ func _draw_npc(n):
 	if n[1] == "Vendor":
 		_humanoid(s, 1.2, n[2], 1, "")
 		draw_rect(Rect2(s + Vector2(-30, -16), Vector2(18, 16)), Color(0.45, 0.3, 0.18))
+	elif n[1] == "Smith":
+		_humanoid(s, 1.3, n[2], 1, "mace")
+		draw_rect(Rect2(s + Vector2(18, -14), Vector2(24, 8)), Color(0.3, 0.3, 0.33))  # anvil
+		draw_rect(Rect2(s + Vector2(25, -7), Vector2(10, 9)), Color(0.22, 0.22, 0.25))
+		for i in 3: draw_circle(s + Vector2(30 + sin(world.time * 9 + i * 2) * 7, -18 - fmod(world.time * 30 + i * 9, 20)), 1.8, Color(1.0, 0.65, 0.2))
 	else:
 		for i in 3:
 			draw_polyline(_ellipse(n[0], 0.4 + i * 0.25 + 0.06 * sin(world.time * 4 + i)), Color(n[2], 0.9 - i * 0.2), 3.0)
 		_poly(s + Vector2(0, -34 + sin(world.time * 2) * 4), [Vector2(0, -18), Vector2(10, 0), Vector2(0, 18), Vector2(-10, 0)], n[2])
 	_label(s + Vector2(0, -62), "Trader" if n[1] == "Vendor" else n[1], Color.WHITE)
+
+func _draw_offering(l):
+	var s = iso(l.pos) + cam
+	_shadow(l.pos, 0.4)
+	draw_rect(Rect2(s + Vector2(-9, -16), Vector2(18, 16)), Color(0.45, 0.4, 0.34))
+	draw_rect(Rect2(s + Vector2(-13, -22), Vector2(26, 7)), Color(0.6, 0.45, 0.22))
+	if l.used: return
+	var flick = sin(world.time * 11) * 2.0
+	_poly(s + Vector2(0, -32), [Vector2(0, -13 - flick), Vector2(6, 2), Vector2(0, 8), Vector2(-6, 2)], Color(1.0, 0.65, 0.2))
+	draw_circle(s + Vector2(0, -28), 3, Color(1.0, 0.95, 0.6))
+	draw_polyline(_ellipse(l.pos, 1.0 + 0.08 * sin(world.time * 3)), Color(1.0, 0.75, 0.3, 0.7), 2.0)
+	_label(s + Vector2(0, -56), "Offering lamp", Color(1.0, 0.85, 0.5), 13)
 
 func _draw_totem(z):
 	var s = iso(z.pos) + cam

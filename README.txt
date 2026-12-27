@@ -1,11 +1,23 @@
-LIFEHUNT  -  Stage 3 (Hearts, living trees, Awakenings)
+LIFEHUNT  -  Stage 4 (stagger, perfect dodge, crafting, new Act 1)
 
 PLAY (Windows 10/11, 64-bit)
   Extract everything, then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
 
-NEW IN STAGE 3
+NEW IN STAGE 4
+  Stagger         Hits fill the orange bar under a boss's life. When it is
+                  full the boss is BROKEN: helpless and taking extra damage.
+                  Physical hits fill it faster.
+  Perfect dodge   Roll just as a hit lands: +30% damage for a while, some mana
+                  back, and a chunk of stagger.
+  Smith           In the village. Temper gear (up to +5), imbue one line of
+                  your choice, or turn a boss trophy into its relic.
+  Act 1           Each area now has a Marked Beast and an offering lamp,
+                  pillars for cover, three new monster traits, and a new last
+                  attack from every boss below a quarter life.
+
+STAGE 3
   Hearts (H)      Each boss you kill gives its Heart. Fit one into a skill to
                   change how it works; skills take a second Heart at level 12.
                   Bosses you already killed count.
@@ -45,6 +57,7 @@ CONTROLS
   Esc menu           F11 fullscreen
 
 EDIT THE GAME
+  Balance numbers are in scripts/balance.gd; recipes are in scripts/craft.gd.
   Install Godot 4.4 (godotengine.org), Import the project folder, press F5.
   Content is in scripts/data.gd. Networking is in scripts/net.gd (swap the
   connection there to add a relay server).
@@ -55,7 +68,6 @@ SAVES
   essence for their level.
 
 ROADMAP
-  Stage 4  Stagger, perfect dodge, crafting, reworked Act 1
   Stage 5  Acts 2 and 3
   Stage 6  Acts 4 and 5 (40 bosses)
   Stage 7  The Hunt, music, polish

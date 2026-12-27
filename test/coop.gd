@@ -67,7 +67,11 @@ func host():
 	# go to a pack of monsters together
 	var target = g.world.enemies[0].pos
 	for p in [g.world.local, guest]:
-		p.pos = target + Vector2(-0.8, 0.3); p.seq += 1
+		# stand beside the pack, not inside a pillar
+		for i in 16:
+			p.pos = target + Vector2.from_angle(PI + TAU * i / 16.0) * 3.0
+			if g.world._fits(p.pos, 0.3) and g.world.sees(p.pos, target): break
+		p.seq += 1
 	var before_bag = g.guests[gid].xp
 	var start = guest.pos
 	for i in 8:
@@ -99,6 +103,8 @@ func host():
 	var boss = g.world.boss
 	check(g.guests[gid].essence.spirit + g.guests[gid].essence.blood > 0, "guest earns essence")
 	check(g.guests[gid].hearts_in(0) == ["hungry"], "guest's Heart reaches the host")
+	check(g.guests[gid].gear.weapon.get("temper", 0) == 1, "guest's tempered weapon reaches the host")
+	check(g.world.props.size() == 1, "area has a lamp")
 	for p in g.world.players.values():
 		p.pos = boss.pos + Vector2(3, 3); p.seq += 1; p.refill()
 	boss.state = "chase"
@@ -112,6 +118,7 @@ func host():
 	print("snapshot bytes (compressed): ", size, "  -> about ", size * 20 / 1024, " KB/s per guest")
 	g.world.damage_enemy(g.world.local, boss, 100000.0, "phys")
 	await play(1.0, false)
+	check(g.guests[gid].parts.get("leech", 0) == 1, "guest gets a boss trophy")
 	g.to_town()
 	await play(1.0, false)
 	check(g.world.is_town and g.world.players.size() == 2, "town portal takes the party")
@@ -151,6 +158,8 @@ func client():
 			fitted = true
 			g.hero.killed.append("saltshore")
 			g.hero.set_heart(0, "hungry")
+			g.hero.parts["fang"] = 50; g.hero.gold += 500
+			g.hero.temper("weapon")
 			g.gear_changed()
 		max_players = max(max_players, g.world.players.size())
 		max_shots = max(max_shots, g.world.shots.size())
@@ -172,4 +181,5 @@ func client():
 	check("reedmire" in h.killed and "gallows" in h.unlocked, "boss kill and waypoint saved in own file")
 	check(h.xp > 0 or h.level > 1, "experience saved in own file")
 	check(h.essence.spirit + h.essence.blood + h.essence.bone > 0 and h.hearts_in(0) == ["hungry"], "essence and Heart saved in own file")
+	check(h.parts.get("leech", 0) == 1 and h.gear.weapon.get("temper", 0) == 1, "trophy and crafting saved in own file")
 	check(g.hero == null and g.menus.current == "title", "returned to title when host left")

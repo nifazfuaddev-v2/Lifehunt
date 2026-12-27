@@ -7,6 +7,7 @@ extends Node
 
 const D = preload("res://scripts/data.gd")
 const B = preload("res://scripts/build.gd")
+const C = preload("res://scripts/craft.gd")
 const Hero = preload("res://scripts/hero.gd")
 const World = preload("res://scripts/world.gd")
 const Sync = preload("res://scripts/sync.gd")
@@ -16,7 +17,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Menus = preload("res://scripts/menus.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
-const VERSION = 3  # both sides must match
+const VERSION = 4  # both sides must match
 
 var hero = null
 var world = null
@@ -170,6 +171,7 @@ func _on_reward(peer, kind, value):
 	if kind == "xp" and h.gain_xp(value) > 0 and world.players.has(peer): world.players[peer].refill()
 	if kind == "item": h.bag.append(value)
 	if kind == "essence": h.essence[value[0]] += value[1]
+	if kind == "part": h.parts[value[0]] = h.parts.get(value[0], 0) + value[1]
 	net.send(peer, {"t": "reward", "kind": kind, "value": value})
 
 # something for the character on this computer
@@ -177,6 +179,9 @@ func gain(kind, value):
 	match kind:
 		"gold": hero.gold += value
 		"essence": hero.essence[value[0]] += value[1]
+		"part":
+			hero.parts[value[0]] = hero.parts.get(value[0], 0) + value[1]
+			if C.TROPHIES.has(value[0]): hud.add_message("Trophy: %s  (take it to the smith)" % C.TROPHIES[value[0]], Color(1, 0.75, 0.4))
 		"item":
 			hero.bag.append(value)
 			sfx.play("pickup")
@@ -291,9 +296,10 @@ func _read_hero(d):
 	for s in gear:
 		var it = gear[s]
 		if not it is Dictionary or not it.get("stats") is Dictionary: return null
+		if int(it.get("temper", 0)) < 0 or int(it.get("temper", 0)) > 5: return null
 		if s.begins_with("charm") and not D.CHARMS.has(it.get("type", "")): return null
 	var h = Hero.new()
-	for k in ["essence", "grown", "hearts"]:
+	for k in ["essence", "grown", "hearts", "parts"]:
 		if d.has(k) and not d[k] is Dictionary: return null
 	if not d.get("gifts", []) is Array: return null
 	for key in d.get("grown", {}):
@@ -388,6 +394,7 @@ func interaction():
 	if world.is_town:
 		if p.pos.distance_to(Vector2(7, 7)) < 2.0: return "vendor"
 		if p.pos.distance_to(Vector2(13, 7)) < 2.0: return "waypoint"
+		if p.pos.distance_to(Vector2(6, 12)) < 1.8: return "smith"
 		if (parked != null or (is_client() and world.portal != null)) and p.pos.distance_to(Vector2(10, 14)) < 2.0: return "return"
 	elif world.portal != null and p.pos.distance_to(world.portal) < 2.0:
 		return "portal"
@@ -402,6 +409,7 @@ func prompt():
 	if is_client() and what in ["waypoint", "return", "portal"]: return "Only the host chooses where the party goes"
 	match what:
 		"vendor": return "F  -  Trade"
+		"smith": return "F  -  Craft"
 		"waypoint": return "F  -  Travel"
 		"return": return "F  -  Return to " + parked.area.name
 		"portal": return "F  -  Go to the village  (the waypoint has the next area)"
@@ -413,6 +421,7 @@ func prompt():
 func interact():
 	var what = interaction()
 	if what == "vendor": menus.open_vendor()
+	elif what == "smith": menus.open_smith()
 	elif what == "item":
 		if world.local.hero.bag.size() >= Hero.BAG_SIZE:
 			hud.add_message("Your bag is full. Sell something in the village.", Color(1, 0.5, 0.4))

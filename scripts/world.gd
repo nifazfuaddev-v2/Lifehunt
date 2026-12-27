@@ -7,12 +7,14 @@ const D = preload("res://scripts/data.gd")
 const B = preload("res://scripts/build.gd")
 const Hero = preload("res://scripts/hero.gd")
 const Player = preload("res://scripts/player.gd")
+const BAL = preload("res://scripts/balance.gd")
+const C = preload("res://scripts/craft.gd")
 
 signal message(text, color)
 signal sound(name)
 signal wiped  # every player is down
 signal boss_killed(area)
-signal reward(peer, kind, value)  # "xp", "gold", "item" or "essence" for one player
+signal reward(peer, kind, value)  # "xp", "gold", "item", "essence" or "part" for one player
 
 var area_id = "town"
 var area = {}
@@ -37,6 +39,7 @@ var drops = []
 var fx = []
 var boss = null
 var portal = null
+var props = []  # offering lamps
 var time = 0.0
 var shake = 0.0
 var later = []  # skills a spirit will repeat (Ascetic Heart)
@@ -133,6 +136,29 @@ func _generate():
 			_corridor(rooms.back().get_center(), r.get_center())
 		rooms.append(r)
 		_carve(r)
+	_add_cover()
+
+# pillars to break up the rooms and hide behind (clear of the corridors, which meet at the centre)
+func _add_cover():
+	for i in range(1, rooms.size() - 1):
+		var r = rooms[i]
+		var mid = r.get_center()
+		var corners = [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
+		corners.shuffle()
+		for c in corners.slice(0, randi_range(1, 3)):
+			var at = mid + Vector2i(c.x * 3, c.y * 3) - Vector2i(1 if c.x > 0 else 0, 1 if c.y > 0 else 0)
+			if not Rect2i(r.position + Vector2i(1, 1), r.size - Vector2i(3, 3)).has_point(at): continue
+			var size = Vector2i(randi_range(1, 2), randi_range(1, 2))
+			for y in size.y:
+				for x in size.x:
+					grid[(at.y + y) * W + at.x + x] = 0
+
+func _open_spot(r):
+	for i in 40:
+		var p = Vector2(randf_range(r.position.x + 1, r.end.x - 1), randf_range(r.position.y + 1, r.end.y - 1))
+		# sample close enough that a one-tile pillar cannot slip between the points
+		if not solid(p) and _fits(p, 0.45): return p
+	return Vector2(r.get_center()) + Vector2(0.5, 0.5)
 
 func _corridor(a, b):
 	var mid = Vector2i(b.x, a.y) if randf() < 0.5 else Vector2i(a.x, b.y)
@@ -169,14 +195,15 @@ func _power(level):
 
 func make_enemy(type, p, rare = false):
 	var m = D.MONSTERS[type]
-	var hp = m.hp * _power(area.level)
+	var hp = m.hp * _power(area.level) * BAL.ENEMY_LIFE
 	next_id += 1
 	var e = {"id": next_id, "type": type, "name": m.name, "ai": m.ai, "pos": p, "r": m.r, "hp": hp, "max": hp,
-		"dmg": m.dmg * (1.0 + 0.12 * (area.level - 1)), "speed": m.speed * randf_range(0.9, 1.1), "color": m.color, "el": m.el,
+		"dmg": m.dmg * (1.0 + 0.12 * (area.level - 1)) * BAL.ENEMY_DAMAGE, "speed": m.speed * randf_range(0.9, 1.1), "color": m.color, "el": m.el,
 		"cd": randf_range(0.5, 1.5), "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0, "flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0,
-		"rare": rare, "boss": false, "mods": [], "xp": int((5 + area.level * 3) * m.hp / 22.0)}
+		"rare": rare, "boss": false, "mods": [], "xp": int((5 + area.level * 3) * m.hp / 22.0 * BAL.XP),
+		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0, "moves": [], "sig": 2.0, "enraged": false}
 	if rare:
-		var mods = ["Hasty", "Mighty", "Tough", "Frostbound", "Volatile"]
+		var mods = ["Hasty", "Mighty", "Tough", "Frostbound", "Volatile", "Splitting", "Stormbound", "Vampiric"]
 		mods.shuffle()
 		e.mods = mods.slice(0, 2)
 		e.hp *= 3.5; e.xp *= 5; e.r *= 1.25
@@ -194,16 +221,40 @@ func _populate():
 		var r = rooms[i]
 		var n = randi_range(4, 7)
 		for j in n:
-			var p = Vector2(randf_range(r.position.x + 1, r.end.x - 1), randf_range(r.position.y + 1, r.end.y - 1))
+			var p = _open_spot(r)
 			var types = area.monsters
 			make_enemy(types[randi() % types.size()], p, j == 0 and randf() < 0.28)
+	_place_events()
 	var b = D.BOSSES[area.boss]
 	var at = Vector2(rooms.back().get_center()) + Vector2(0.5, 0.5)
 	next_id += 1
-	boss = {"id": next_id, "type": area.boss, "name": b.name, "ai": "boss", "pos": at, "r": b.r, "hp": float(b.hp), "max": float(b.hp), "dmg": float(b.dmg),
+	boss = {"id": next_id, "type": area.boss, "name": b.name, "ai": "boss", "pos": at, "r": b.r, "hp": b.hp * BAL.BOSS_LIFE, "max": b.hp * BAL.BOSS_LIFE, "dmg": b.dmg * BAL.ENEMY_DAMAGE,
 		"speed": b.speed, "color": b.color, "el": b.el, "cd": 2.0, "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0,
-		"flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0, "rare": false, "boss": true, "mods": [], "xp": 80 + area.level * 30, "enraged": false, "last": "", "spin": 0.0}
+		"flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0, "rare": false, "boss": true, "mods": [], "xp": int((80 + area.level * 30) * BAL.XP), "enraged": false, "desperate": false, "last": "", "spin": 0.0,
+		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0}
+	boss.hp *= _crowd()
+	boss.max = boss.hp
 	enemies.append(boss)
+
+# one Marked Beast and one offering lamp somewhere along the way
+func _place_events():
+	var middle = range(1, rooms.size() - 1)
+	middle.shuffle()
+	if middle.is_empty(): return
+	var b = D.BEASTS[area_id]
+	var e = make_enemy(b.type, _open_spot(rooms[middle[0]]))
+	e.name = b.name
+	e.beast = true
+	e.rare = true
+	e.moves = b.moves
+	e.r *= 1.6
+	e.speed *= 1.1
+	e.hp *= BAL.BEAST_LIFE
+	e.max = e.hp
+	e.dmg *= 1.3
+	e.xp *= 10
+	var lamp_room = rooms[middle[1 % middle.size()]]
+	props = [{"pos": _open_spot(lamp_room), "kind": ["might", "wind", "haste", "stone"][randi() % 4], "used": false}]
 
 # ---------- players ----------
 func nearest_player(at):
@@ -341,7 +392,7 @@ func cast(p, slot, target, echo = false):
 			for e in enemies.duplicate():
 				if e.pos.distance_to(p.pos) < radius + e.r:
 					damage_enemy(p, e, mult, el, h)
-					e.frozen = s.get("freeze", 0.0) * (0.3 if e.boss else 1.0)
+					e.frozen = s.get("freeze", 0.0) * (0.3 if e.boss or e.beast else 1.0)
 		"chain":
 			var from = p.pos
 			var hit = []
@@ -418,9 +469,11 @@ func damage_enemy(p, e, mult, el, h = ""):
 	more *= 1.0 + st.far / 100.0 * clamp((p.pos.distance_to(e.pos) - 3.0) / 5.0, 0.0, 1.0)
 	if e.shock > 0: more *= 1.2
 	dmg *= more
+	if e.broken > 0.0: dmg *= BAL.STAGGER_DAMAGE
 	var crit = randf() * 100.0 < st.crit
 	if crit: dmg *= 1.8 + st.crit_multi / 100.0
 	e.hp -= dmg
+	_stagger(e, dmg / (e.max * BAL.STAGGER_NEED) * (BAL.STAGGER_PHYS if el == "phys" else 1.0))
 	e.flash = 0.08
 	e.src = p.id
 	if e.state == "idle": e.state = "chase"
@@ -432,14 +485,14 @@ func damage_enemy(p, e, mult, el, h = ""):
 	if randf() * 100.0 < st.poison:
 		e.venom += dmg * 0.12 * dot; e.venom_t = 4.0
 	if randf() * 100.0 < st.chill: e.chill = 2.0
-	if randf() * 100.0 < st.freeze_chance: e.frozen = max(e.frozen, 0.25 if e.boss else 1.0)
+	if randf() * 100.0 < st.freeze_chance: e.frozen = max(e.frozen, 0.25 if e.boss or e.beast else 1.0)
 	if randf() * 100.0 < st.shock: e.shock = 3.0
 	var heal = dmg * st.leech / 100.0
 	if h != "":
 		var hearts = h.split(",")
 		if "hungry" in hearts:
 			heal += dmg * 0.04
-			if not e.boss: e.pos = slide(e.pos, (p.pos - e.pos).normalized() * min(1.2, max(0.0, e.pos.distance_to(p.pos) - 1.2)), e.r)
+			if not (e.boss or e.beast): e.pos = slide(e.pos, (p.pos - e.pos).normalized() * min(1.2, max(0.0, e.pos.distance_to(p.pos) - 1.2)), e.r)
 		if "weeping" in hearts and p.proc.get("weeping", 0.0) <= 0.0:
 			p.proc.weeping = 0.8
 			zones.append({"pos": e.pos, "radius": 1.6 * (1.0 + st.area / 100.0), "delay": 0.0, "dur": 3.0, "tick": 0.4, "next": 0.2, "mult": 0.25, "el": "chaos", "hostile": false, "heal": 0.0, "src": p.id, "heart": ""})
@@ -452,13 +505,15 @@ func damage_enemy(p, e, mult, el, h = ""):
 	if heal > 0:
 		p.life = min(st.life, p.life + min(heal, st.life * 0.06))
 	emit_sound("hit")
-	if e.hp > 0 and not e.boss and e.hp < e.max * st.cull / 100.0: e.hp = 0
+	if e.hp > 0 and not (e.boss or e.beast) and e.hp < e.max * st.cull / 100.0: e.hp = 0
 	if e.hp <= 0 and e in enemies: _kill(e)
 
 # flat damage from effects: no crits, ailments or Hearts, so nothing loops
 func proc_damage(p, e, amount, el):
 	if e.hp <= 0: return
+	if e.broken > 0.0: amount *= BAL.STAGGER_DAMAGE
 	e.hp -= amount
+	_stagger(e, amount / (e.max * BAL.STAGGER_NEED))
 	e.flash = 0.08
 	if p != null: e.src = p.id
 	if e.state == "idle": e.state = "chase"
@@ -493,9 +548,16 @@ func _kill(e):
 		if e.xp > 0:
 			reward.emit(p.id, "xp", e.xp)
 			if e.boss:
-				for k in B.ESSENCE: reward.emit(p.id, "essence", [k, 8 + lv])
+				for k in B.ESSENCE: reward.emit(p.id, "essence", [k, int(ceil((8 + lv) * BAL.ESSENCE))])
+				reward.emit(p.id, "part", [e.type, 1])
+				for k in C.PARTS: reward.emit(p.id, "part", [k, 2])
 			else:
-				reward.emit(p.id, "essence", [B.MONSTER_ESSENCE[e.type], 6 if e.rare else 1])
+				reward.emit(p.id, "essence", [B.MONSTER_ESSENCE[e.type], int(ceil((14 if e.beast else (6 if e.rare else 1)) * BAL.ESSENCE))])
+				if e.beast:
+					reward.emit(p.id, "part", [C.MONSTER_PART[e.type], 6])
+					reward.emit(p.id, "part", ["glow", 2])
+				elif e.rare or randf() < BAL.PART_CHANCE:
+					reward.emit(p.id, "part", [C.MONSTER_PART[e.type], 2 if e.rare else 1])
 		for i in 2:
 			p.flasks[i] = min(3.0, p.flasks[i] + (1.0 if e.boss else (0.6 if e.rare else 0.12)))
 		if e.rare or e.boss: trigger_charm(p, "elite")
@@ -503,12 +565,22 @@ func _kill(e):
 			_drop({"gold": int(randi_range(2, 6) * (1 + lv * 0.5) * (8 if e.boss else 1)), "owner": p.id}, e.pos)
 		var count = 0
 		if e.boss: count = 4
+		elif e.beast: count = 3
 		elif e.rare: count = 2
 		elif randf() < 0.11: count = 1
 		for i in count:
 			var rar = -1
 			if e.boss and i == 0: rar = 3 if randf() < 0.4 else 2
 			_drop({"item": Hero.roll_item(lv + (1 if e.boss else 0), p.hero.st.rarity + (1.0 if e.rare or e.boss else 0.0), "", rar), "owner": p.id}, e.pos)
+	if "Splitting" in e.mods:
+		for i in 2:
+			var at = e.pos + Vector2.from_angle(randf() * TAU) * 0.8
+			var child = make_enemy(e.type, at if not solid(at) else e.pos)
+			child.state = "chase"; child.xp = int(child.xp * 0.3)
+	if "Stormbound" in e.mods:
+		for i in 12:
+			_enemy_shot(e.pos, Vector2.from_angle(TAU * i / 12.0), 5.0, e.dmg * 0.8, "light")
+	if e.beast: message.emit("%s is slain" % e.name, Color(1, 0.75, 0.4))
 	if "Volatile" in e.mods:
 		zones.append({"pos": e.pos, "radius": 2.0, "delay": 1.1, "total": 1.1, "dur": 0.0, "blast": true, "dmg": e.dmg * 1.5, "el": "fire", "hostile": true})
 	if e.boss:
@@ -558,8 +630,38 @@ func trigger_charm(p, trigger):
 			"fury": p.buffs.append({"stats": {"dmg": 0.4}, "t": c.dur, "name": c.name, "color": Color.ORANGE_RED})
 			"gale": p.buffs.append({"stats": {"move": 0.3}, "t": c.dur, "name": c.name, "color": Color.LIGHT_GREEN})
 
+# rolling into a hit just as it lands
+func _perfect(p):
+	if p.proc.get("perfect", 0.0) > 0.0 or p.dodge_t < 0.26 - BAL.PERFECT_WINDOW: return
+	p.proc.perfect = 1.0
+	p.buffs.append({"stats": {"dmg": BAL.PERFECT_DAMAGE}, "t": BAL.PERFECT_TIME, "name": "Hunter's Focus", "color": Color(0.7, 0.95, 1.0)})
+	p.mana = min(p.hero.st.mana, p.mana + p.hero.st.mana * 0.1)
+	say_at(p.pos, "PERFECT", Color(0.7, 0.95, 1.0), true)
+	add_fx({"kind": "ring", "pos": p.pos, "radius": 1.4, "color": Color(0.7, 0.95, 1.0), "t": 0.3, "max": 0.3})
+	for e in enemies:
+		if (e.boss or e.beast) and e.state != "idle" and e.pos.distance_to(p.pos) < 10.0:
+			_stagger(e, BAL.PERFECT_STAGGER)
+	emit_sound("pickup")
+
+func _stagger(e, amount):
+	if not (e.boss or e.beast) or e.broken > 0.0 or e.hp <= 0: return
+	e.stag += amount / e.tough
+	if e.stag >= 1.0:
+		e.stag = 0.0
+		e.tough *= BAL.STAGGER_GROWTH
+		e.broken = BAL.STAGGER_TIME
+		e.state = "chase"
+		if e.boss: e.spin = 0.0
+		say_at(e.pos, "BROKEN!", Color(1.0, 0.85, 0.3), true)
+		add_fx({"kind": "ring", "pos": e.pos, "radius": 2.5, "color": Color(1.0, 0.85, 0.3), "t": 0.5, "max": 0.5})
+		shake = 0.25
+		emit_sound("boss")
+
 func hurt(p, amount, el):
-	if p.down or p.dodge_t > 0.0: return
+	if p.down: return
+	if p.dodge_t > 0.0:
+		_perfect(p)
+		return
 	var st = p.hero.st
 	if el != "phys":
 		trigger_charm(p, el)
@@ -663,12 +765,26 @@ func _update_player(p, dt):
 			p.flask_heal[i] -= step
 			if i == 0: p.life = min(st.life, p.life + st.life * 0.5 * (1.0 + st.flask / 100.0) * step / 1.2)
 			else: p.mana = min(st.mana, p.mana + st.mana * 0.6 * step / 1.2)
+	for lamp in props:
+		if not lamp.used and lamp.pos.distance_to(p.pos) < 1.1: _light(lamp, p)
 	for d in drops.duplicate():
 		if d.has("gold") and d.owner == p.id and d.pos.distance_to(p.pos) < 1.3:
 			say_at(d.pos, "+%d gold" % d.gold, Color(1, 0.85, 0.3))
 			drops.erase(d)
 			reward.emit(p.id, "gold", d.gold)
 			emit_sound("pickup")
+
+const LAMPS = {"might": ["Lamp of Might", {"dmg": 0.3}], "wind": ["Lamp of Wind", {"move": 0.25}],
+	"haste": ["Lamp of Haste", {"speed": 0.2}], "stone": ["Lamp of Stone", {"guard": 0.25}]}
+
+# the whole party shares a lamp's blessing
+func _light(lamp, by):
+	lamp.used = true
+	var l = LAMPS[lamp.kind]
+	for p in players.values():
+		if not p.down: p.buffs.append({"stats": l[1].duplicate(), "t": 45.0, "name": l[0], "color": Color(1.0, 0.8, 0.4)})
+	say_at(by.pos, l[0], Color(1.0, 0.8, 0.4), true)
+	emit_sound("level")
 
 func update(dt):
 	tick_visuals(dt)
@@ -705,6 +821,10 @@ func _update_enemy(e, dt):
 		if e.hp <= 0.0:
 			_kill(e)
 			return
+	if e.broken > 0.0:  # staggered: helpless
+		e.broken -= dt
+		return
+	if e.boss or e.beast: e.stag = max(0.0, e.stag - dt * 0.012)
 	if e.chill > 0.0: dt *= 0.65  # chilled enemies move and act slower
 	if e.frozen > 0.0:
 		e.frozen -= dt
@@ -726,7 +846,7 @@ func _update_enemy(e, dt):
 		e.pos = slide(e.pos, e.dir * 13.0 * dt, e.r)
 		for o in players.values():
 			if e.pos.distance_to(o.pos) < e.r + 0.4 and not e.get("struck", false):
-				e.struck = true
+				e.struck = o.dodge_t <= 0.0
 				hurt(o, e.dmg * 1.3, e.el)
 		if e.t <= 0.0 or before.distance_to(e.pos) < 0.02: e.state = "chase"
 		return
@@ -739,10 +859,18 @@ func _update_enemy(e, dt):
 		_update_boss(e, dt, dist, dir, tp)
 		return
 	var step = e.speed * dt
+	if e.beast:  # Marked Beasts have boss moves of their own
+		e.sig -= dt
+		if e.sig <= 0.0 and e.state == "chase" and sees(e.pos, tp.pos):
+			e.sig = 3.5
+			boss_move(e, e.moves[randi() % e.moves.size()], dir, tp.pos)
+			return
 	if e.state == "melee":  # short wind-up before a hit, so you can step away
 		e.t -= dt
 		if e.t <= 0.0:
-			if dist < e.r + 1.0: hurt(tp, e.dmg, e.el)
+			if dist < e.r + 1.0:
+				hurt(tp, e.dmg, e.el)
+				if "Vampiric" in e.mods: e.hp = min(e.max, e.hp + e.max * 0.08)
 			e.state = "chase"
 		return
 	match e.ai:
@@ -790,6 +918,11 @@ func _update_boss(e, dt, dist, dir, tp):
 		e.speed *= 1.2
 		message.emit(e.name + " is enraged!", Color(1, 0.4, 0.3))
 		emit_sound("boss")
+	if not e.desperate and e.hp < e.max * 0.25:
+		e.desperate = true
+		e.cd = min(e.cd, 0.6)
+		message.emit(e.name + " is desperate!", Color(1, 0.3, 0.5))
+		emit_sound("boss")
 	if e.spin > 0.0:  # spiral in progress
 		var before = e.spin
 		e.spin -= dt
@@ -804,7 +937,8 @@ func _update_boss(e, dt, dist, dir, tp):
 	if e.cd > 0.0 or e.spin > 0.0: return
 	var moves = b.moves.duplicate()
 	if e.enraged: moves.append_array(b.enrage)
-	moves.erase(e.last)
+	if e.desperate: moves.append_array([b.final, b.final])
+	moves = moves.filter(func(x): return x != e.last)
 	var m = moves[randi() % moves.size()]
 	e.last = m
 	e.cd = 1.7 if e.enraged else 2.4
@@ -861,6 +995,17 @@ func boss_move(e, m, dir, at):
 			for a in spread:
 				for i in 9:
 					_hostile_blast(e.pos + dir.rotated(a) * (1.5 + i * 1.25), 0.85, 0.6 + i * 0.09, e.dmg * 1.2, el)
+		"rain":  # a storm of small marked circles around every player
+			for p in players.values():
+				if p.down: continue
+				for i in 7:
+					var spot = p.pos if i == 0 else p.pos + Vector2.from_angle(randf() * TAU) * randf_range(1.2, 4.5)
+					_hostile_blast(spot, 1.1, 0.8 + i * 0.17, e.dmg * 1.1, el)
+		"cross":  # eruptions in a plus, then in an x
+			for turn in 2:
+				for a in 4:
+					for i in 7:
+						_hostile_blast(e.pos + Vector2.from_angle(TAU * a / 4.0 + turn * TAU / 8.0) * (1.6 + i * 1.25), 0.8, 0.8 + turn * 0.8 + i * 0.05, e.dmg * 1.1, el)
 		"wave":
 			zones.append({"pos": e.pos, "radius": 0.5, "delay": 0.7, "total": 0.7, "dur": 2.2, "wave": true, "gap": dir.angle() + randf_range(-1.6, 1.6), "dmg": e.dmg * 1.2, "el": el, "hostile": true, "done": []})
 
@@ -871,9 +1016,11 @@ func _update_shots(dt):
 		var gone = s.life <= 0.0 or solid(s.pos)
 		if s.hostile:
 			for p in players.values():
-				if not gone and not p.down and p.dodge_t <= 0.0 and s.pos.distance_to(p.pos) < s.r + 0.3:
-					hurt(p, s.dmg, s.el)
-					gone = true
+				if not gone and not p.down and s.pos.distance_to(p.pos) < s.r + 0.3:
+					if p.dodge_t > 0.0: _perfect(p)
+					else:
+						hurt(p, s.dmg, s.el)
+						gone = true
 		elif not gone:
 			for e in enemies.duplicate():
 				if e.id in s.hit or e.pos.distance_to(s.pos) > e.r + s.r: continue
@@ -903,7 +1050,7 @@ func _update_zones(dt):
 					if e.pos.distance_to(z.pos) < z.radius + e.r:
 						if z.has("flat"): proc_damage(players.get(z.src), e, z.flat, z.el)
 						else:
-							if z.has("root"): e.frozen = max(e.frozen, z.root * (0.25 if e.boss else 1.0))
+							if z.has("root"): e.frozen = max(e.frozen, z.root * (0.25 if e.boss or e.beast else 1.0))
 							damage_enemy(players.get(z.src), e, z.mult, z.el, z.get("heart", ""))
 			zones.erase(z)
 			continue
@@ -912,8 +1059,8 @@ func _update_zones(dt):
 			z.radius += 6.0 * dt
 			for p in players.values():
 				var d = p.pos - z.pos
-				if not p.id in z.done and abs(d.length() - z.radius) < 0.4 and abs(angle_difference(d.angle(), z.gap)) > 0.55 and p.dodge_t <= 0.0:
-					hurt(p, z.dmg, z.el)
+				if not p.id in z.done and abs(d.length() - z.radius) < 0.4 and abs(angle_difference(d.angle(), z.gap)) > 0.55:
+					hurt(p, z.dmg, z.el)  # a dodge roll slips through (and can be perfect)
 					z.done.append(p.id)
 		elif z.has("trap"):
 			z.arm -= dt

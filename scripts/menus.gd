@@ -5,6 +5,8 @@ const D = preload("res://scripts/data.gd")
 const Hero = preload("res://scripts/hero.gd")
 const B = preload("res://scripts/build.gd")
 const TreeView = preload("res://scripts/tree_view.gd")
+const C = preload("res://scripts/craft.gd")
+const BAL = preload("res://scripts/balance.gd")
 
 var game
 var current = ""
@@ -389,3 +391,72 @@ func open_vendor():
 		b.disabled = h.gold < cost
 	_label(v, "To sell, open your inventory (I) here in the village and right-click items.", Color(0.65, 0.65, 0.65), 13)
 	_button(v, "Close", close, 460)
+
+# ---------- the smith ----------
+var smith_tab = "relic"
+var smith_slot = "weapon"
+
+func open_smith(tab = ""):
+	if tab != "": smith_tab = tab
+	var v = _start("smith", "The Smith of Dighi")
+	var h = game.hero
+	var have = []
+	for k in C.PARTS: have.append("%s %d" % [C.PARTS[k].name, h.parts.get(k, 0)])
+	_label(v, "Gold %d     %s" % [h.gold, "    ".join(have)], Color(1, 0.85, 0.4), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tabs = _row(v)
+	for t in [["relic", "Trophy relics"], ["temper", "Temper"], ["imbue", "Imbue"]]:
+		_button(tabs, t[1], open_smith.bind(t[0]), 180, Color(1, 0.85, 0.4) if smith_tab == t[0] else null)
+	if smith_tab == "relic":
+		_label(v, "Each boss leaves a trophy. The smith turns it into something only that boss could give.", Color(0.8, 0.78, 0.74), 13)
+		for boss in C.RELICS:
+			var r = C.RELICS[boss]
+			var row = _row(v)
+			row.alignment = BoxContainer.ALIGNMENT_BEGIN
+			var tip = []
+			for k in r.stats: tip.append(D.AFFIXES[k][0] % r.stats[k])
+			if r.slot == "weapon": tip.append("Made in your class's weapon type")
+			var ok = h.has_parts(h.relic_cost(boss), r.gold) and h.bag.size() < Hero.BAG_SIZE
+			var b = _button(row, r.name, func():
+				if h.make_relic(boss): _crafted("relic"), 230, Hero.RARITY_COLORS[3], "\n".join(tip))
+			b.disabled = not ok
+			_label(row, C.cost_text(h.relic_cost(boss), r.gold, h.parts), Color(0.7, 0.9, 0.7) if ok else Color(0.65, 0.6, 0.58), 12).custom_minimum_size.x = 640
+	else:
+		var slots = GridContainer.new()
+		slots.columns = 4
+		v.add_child(slots)
+		for s in Hero.SLOTS:
+			if s.begins_with("charm") or not h.gear.has(s): continue
+			var it = h.gear[s]
+			var plus = " +%d" % it.temper if it.get("temper", 0) > 0 else ""
+			_button(slots, s.capitalize() + plus, func():
+				smith_slot = s
+				open_smith(), 170, Color(1, 0.9, 0.5) if smith_slot == s else Hero.RARITY_COLORS[it.rarity], "\n".join(Hero.describe(it)))
+		if not h.gear.has(smith_slot): smith_slot = "weapon"
+		var item = h.gear[smith_slot]
+		_label(v, "%s\n%s" % [item.name, "\n".join(Hero.describe(item))], Hero.RARITY_COLORS[item.rarity], 14)
+		if smith_tab == "temper":
+			if item.get("temper", 0) >= BAL.TEMPER_MAX:
+				_label(v, "This item is tempered as far as it can go.", Color(0.8, 0.8, 0.8))
+			else:
+				var c = h.temper_cost(item)
+				var b = _button(v, "Temper to +%d" % (item.get("temper", 0) + 1), func():
+					if h.temper(smith_slot): _crafted("temper"), 300)
+				b.disabled = not h.has_parts(c.parts, c.gold)
+				_label(v, C.cost_text(c.parts, c.gold, h.parts), Color(0.75, 0.75, 0.7), 13)
+		else:
+			_label(v, "Choose one line to add. Imbuing again replaces it. Costs %d parts and %d gold." % [BAL.IMBUE_PARTS, BAL.IMBUE_GOLD], Color(0.8, 0.78, 0.74), 13)
+			for part in C.IMBUE:
+				var row = _row(v)
+				_label(row, C.PARTS[part].name, C.PARTS[part].color, 14).custom_minimum_size.x = 110
+				for key in C.IMBUE[part]:
+					var what = D.AFFIXES[key][0].replace("%d%%", "%").replace("+%d", "+").replace("%d ", "").replace("Adds ", "added ")
+					var b = _button(row, what, func():
+						if h.imbue(smith_slot, part, key): _crafted("imbue"), 290)
+					b.disabled = not h.has_parts({part: BAL.IMBUE_PARTS}, BAL.IMBUE_GOLD)
+	_button(v, "Close  (Esc)", close, 260).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+func _crafted(tab):
+	game.sfx.play("level")
+	game.gear_changed()
+	game._save()
+	open_smith(tab)

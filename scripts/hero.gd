@@ -3,6 +3,8 @@ extends RefCounted
 
 const D = preload("res://scripts/data.gd")
 const B = preload("res://scripts/build.gd")
+const BAL = preload("res://scripts/balance.gd")
+const C = preload("res://scripts/craft.gd")
 
 const SLOTS = ["weapon", "offhand", "helm", "body", "gloves", "boots", "belt", "amulet", "ring1", "ring2", "charm1", "charm2", "charm3"]
 const RARITY_NAMES = ["Normal", "Magic", "Rare", "Unique"]
@@ -22,6 +24,7 @@ var hearts = {}  # skill index "0".."3" -> list of heart ids
 var awakening = ""
 var gifts = []  # indices of the Awakening gifts taken
 var sandbox = false  # test hunter: everything unlocked
+var parts = {}  # monster parts and boss trophies -> how many
 var gear = {}
 var bag = []
 var unlocked = ["saltshore"]
@@ -109,22 +112,100 @@ static func _base_item(slot, type, ilvl):
 
 static func describe(item):
 	var lines = []
+	var temper = int(item.get("temper", 0))
+	if temper > 0: lines.append("Tempered +%d" % temper)
 	if item.slot == "charm":
 		lines.append(D.CHARMS[item.type].text)
 		return lines
 	if item.slot == "weapon":
-		lines.append("%s  -  %d to %d damage, %.2f per second" % [item.type.capitalize(), item.min, item.max, item.aps])
-	for k in item.stats:
+		var dmg = damage_of(item)
+		lines.append("%s  -  %d to %d damage, %.2f per second" % [item.type.capitalize(), dmg[0], dmg[1], item.aps])
+	var stats = stats_of(item)
+	for k in stats:
 		if k == "block":
-			lines.append("%d%% chance to block" % item.stats[k])
+			lines.append("%d%% chance to block" % stats[k])
 		elif D.AFFIXES.has(k):
-			lines.append(D.AFFIXES[k][0] % item.stats[k])
+			lines.append(D.AFFIXES[k][0] % stats[k] + ("  (imbued)" if item.get("imbue", "") == k else ""))
 	if item.has("flavor"):
 		lines.append("\"%s\"" % item.flavor)
 	return lines
 
 static func price(item):
 	return int((8 + item.ilvl * 4) * [1, 2.5, 6, 15][item.rarity])
+
+# ---------- crafting ----------
+static func _boost(item):
+	return 1.0 + BAL.TEMPER_STEP * int(item.get("temper", 0))
+
+# an item's stats with tempering and imbuing applied
+static func stats_of(item):
+	var out = {}
+	for k in item.stats:
+		var v = item.stats[k]
+		out[k] = int(round(v * _boost(item))) if v > 0 else v
+	var key = item.get("imbue", "")
+	if key != "" and D.AFFIXES.has(key):
+		var a = D.AFFIXES[key]
+		out[key] = out.get(key, 0) + int(round(((a[1] + a[2]) / 2.0 + a[3] * (item.ilvl - 1) * 0.8) * _boost(item)))
+	return out
+
+static func damage_of(item):
+	return [int(round(item.min * _boost(item))), int(round(item.max * _boost(item)))]
+
+func has_parts(cost, price_gold):
+	if gold < price_gold: return false
+	for id in cost:
+		if parts.get(id, 0) < cost[id]: return false
+	return true
+
+func _pay(cost, price_gold):
+	gold -= price_gold
+	for id in cost: parts[id] -= cost[id]
+
+func temper_cost(item):
+	var next = int(item.get("temper", 0)) + 1
+	var id = "hide" if item.slot in ["helm", "body", "gloves", "boots", "belt", "offhand"] else ("fang" if item.slot == "weapon" else "glow")
+	return {"parts": {id: BAL.TEMPER_PARTS * next}, "gold": BAL.TEMPER_GOLD * next}
+
+func temper(s):
+	var item = gear.get(s)
+	if item == null or item.slot == "charm" or int(item.get("temper", 0)) >= BAL.TEMPER_MAX: return false
+	var c = temper_cost(item)
+	if not has_parts(c.parts, c.gold): return false
+	_pay(c.parts, c.gold)
+	item.temper = int(item.get("temper", 0)) + 1
+	recalc()
+	return true
+
+# one imbued line per item; imbuing again replaces it
+func imbue(s, part, key):
+	var item = gear.get(s)
+	if item == null or item.slot == "charm" or not key in C.IMBUE.get(part, []): return false
+	var c = {part: BAL.IMBUE_PARTS}
+	if not has_parts(c, BAL.IMBUE_GOLD): return false
+	_pay(c, BAL.IMBUE_GOLD)
+	item.imbue = key
+	recalc()
+	return true
+
+func relic_cost(boss):
+	var cost = C.RELICS[boss].parts.duplicate()
+	cost[boss] = 1
+	return cost
+
+func make_relic(boss):
+	var r = C.RELICS[boss]
+	var cost = relic_cost(boss)
+	if bag.size() >= BAG_SIZE or not has_parts(cost, r.gold): return false
+	_pay(cost, r.gold)
+	var type = r.type if r.slot != "weapon" else D.CLASSES[cls].weapon
+	var item = _base_item(r.slot, type, maxi(level, 1))
+	item.name = r.name
+	item.rarity = 3
+	item.flavor = "Made from the " + C.TROPHIES[boss]
+	for k in r.stats: item.stats[k] = item.stats.get(k, 0) + r.stats[k]
+	bag.append(item)
+	return true
 
 func create(new_cls, new_name, new_slot):
 	cls = new_cls
@@ -180,8 +261,9 @@ func recalc():
 	var c = D.CLASSES[cls]
 	var t = {}
 	for s in gear:
-		for k in gear[s].stats:
-			t[k] = t.get(k, 0) + gear[s].stats[k]
+		var stats = stats_of(gear[s])
+		for k in stats:
+			t[k] = t.get(k, 0) + stats[k]
 	for stats in build_stats():
 		for k in stats:
 			t[k] = t.get(k, 0) + stats[k]
@@ -192,11 +274,12 @@ func recalc():
 	var dex = c.dex + (level - 1) * (2 if c.dex >= 14 else 1) + t.get("dex", 0)
 	var intel = c.int + (level - 1) * (2 if c.int >= 13 else 1) + t.get("int", 0)
 	var w = gear["weapon"]
+	var wd = damage_of(w)
 	st = {
 		"str": strn, "dex": dex, "int": intel,
 		"life": int((c.life + (level - 1) * 14 + strn * 2 + t.get("life", 0)) * (1.0 + t.get("life_pct", 0) / 100.0)),
 		"mana": int((c.mana + (level - 1) * 4 + intel + t.get("mana", 0)) * (1.0 + t.get("mana_pct", 0) / 100.0)),
-		"min": w.min + t.get("add_dmg", 0) + level, "max": w.max + t.get("add_dmg", 0) + level * 2,
+		"min": wd[0] + t.get("add_dmg", 0) + level, "max": wd[1] + t.get("add_dmg", 0) + level * 2,
 		"aps": w.aps * (1.0 + (t.get("speed", 0) + dex * 0.2) / 100.0),
 		"speed": 1.0 + (t.get("speed", 0) + dex * 0.2) / 100.0,
 		"crit": 5.0 + t.get("crit", 0) + dex * 0.08,
@@ -315,13 +398,15 @@ func make_sandbox():
 			while it.type != D.CLASSES[cls].weapon:
 				it = roll_item(12, 0.0, s, 2)
 		gear[s] = it
+	for k in C.PARTS: parts[k] = 80
+	for k in C.TROPHIES: parts[k] = 1
 	recalc()
 
 func skill_unlocked(i):
 	return level >= D.SKILL_UNLOCK[i]
 
 # ---------- saving ----------
-const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "gear", "bag", "unlocked", "killed"]
+const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed"]
 
 static func path(i):
 	return "user://hero%d.json" % i
@@ -342,6 +427,11 @@ func from_dict(d):
 	# characters from before living trees start with essence to match their level
 	if not d.has("essence"):
 		for k in B.ESSENCE: essence[k] = (level - 1) * 6
+	for k in parts: parts[k] = int(parts[k])
+	# characters from before crafting get the trophies of bosses they have beaten
+	if not d.has("parts"):
+		for id in killed:
+			if D.AREAS.has(id): parts[D.AREAS[id].boss] = 1
 	for item in gear.values() + bag:
 		_fix_ints(item)
 	recalc()
@@ -379,7 +469,7 @@ func load_slot(i):
 	return true
 
 static func _fix_ints(item):
-	for k in ["rarity", "ilvl", "min", "max"]:
+	for k in ["rarity", "ilvl", "min", "max", "temper"]:
 		if item.has(k): item[k] = int(item[k])
 	for k in item.stats:
 		item.stats[k] = int(item.stats[k])

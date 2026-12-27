@@ -2,6 +2,8 @@ extends Node
 const D = preload("res://scripts/data.gd")
 const Hero = preload("res://scripts/hero.gd")
 const B = preload("res://scripts/build.gd")
+const C = preload("res://scripts/craft.gd")
+const BAL = preload("res://scripts/balance.gd")
 var g
 
 func shot(name):
@@ -29,7 +31,7 @@ func _ready():
 			var boss = w.boss
 			var me = w.local
 			me.pos = boss.pos + Vector2(3, 3)
-			var moves = D.BOSSES[D.AREAS[id].boss].moves + D.BOSSES[D.AREAS[id].boss].enrage
+			var moves = D.BOSSES[D.AREAS[id].boss].moves + D.BOSSES[D.AREAS[id].boss].enrage + [D.BOSSES[D.AREAS[id].boss].final]
 			boss.state = "chase"
 			for m in moves:
 				w.boss_move(boss, m, (me.pos - boss.pos).normalized(), me.pos)
@@ -51,7 +53,9 @@ func _ready():
 			assert(w.portal != null and id in g.hero.killed, "boss kill " + id)
 		print(cls, " ok, unlocked ", g.hero.unlocked.size(), " bag ", g.hero.bag.size())
 	builds()
+	stage4()
 	await screens()
+	await screens4()
 	g.enter("saltshore")
 	var w2 = g.world
 	w2.local.pos = w2.enemies[0].pos + Vector2(2, 2)
@@ -132,6 +136,126 @@ func builds():
 	d.level = 11; d.killed = ["saltshore", "gallows"]; d["passive_points"] = 10
 	var up = Hero.new(); up.from_dict(d)
 	assert(up.essence.blood == 60 and up.owned_hearts().size() == 2 and up.gift_limit() == 2, "old save")
+
+func stage4():
+	g.new_character("reaver", "Four", 0)
+	g.hero.gain_xp(20000); g.world.local.refill()
+	# every area has its beast and lamp, on open floor, and every beast move works
+	for id in D.AREAS:
+		for n in 5:
+			g.enter(id)
+			var w = g.world
+			var beasts = w.enemies.filter(func(e): return e.beast)
+			assert(beasts.size() == 1 and w.props.size() == 1, "events " + id)
+			for e in w.enemies:
+				if w.solid(e.pos): print("WALL ", e.name, " ", e.pos, " boss=", e.boss, " beast=", e.beast, " rooms=", w.rooms, " W=", w.W)
+				assert(not w.solid(e.pos), "monster in a wall " + id)
+			assert(not w.solid(w.props[0].pos))
+			# the boss can be walked to despite the pillars
+			var seen = {}
+			var todo = [Vector2i(w.spawn_point())]
+			while not todo.is_empty():
+				var c = todo.pop_back()
+				if seen.has(c) or w.solid(Vector2(c) + Vector2(0.5, 0.5)): continue
+				seen[c] = true
+				for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]: todo.append(c + d)
+			for e in w.enemies + w.props: assert(seen.has(Vector2i(e.pos)), "unreachable " + id)
+		var w = g.world
+		var me = w.local
+		var beast = w.enemies.filter(func(e): return e.beast)[0]
+		me.pos = beast.pos
+		for m in beast.moves:
+			beast.state = "chase"
+			w.boss_move(beast, m, Vector2.RIGHT, me.pos)
+			for i in 80:
+				me.life = g.hero.st.life; me.down = false
+				w.update(0.033)
+		# lamp
+		me.buffs = []
+		me.pos = w.props[0].pos; me.life = g.hero.st.life
+		w.update(0.02)
+		assert(w.props[0].used and me.buffs.size() >= 1, "lamp")
+		var parts_before = g.hero.parts.duplicate()
+		beast.hp = 1
+		w.damage_enemy(me, beast, 100.0, "phys")
+		assert(g.hero.parts.get(C.MONSTER_PART[D.BEASTS[id].type], 0) >= parts_before.get(C.MONSTER_PART[D.BEASTS[id].type], 0) + 6, "beast parts")
+	# stagger
+	g.enter("saltshore")
+	var w = g.world
+	var me = w.local
+	var boss = w.boss
+	boss.state = "chase"
+	var hits = 0
+	while boss.broken <= 0.0 and hits < 500:
+		w.damage_enemy(me, boss, 1.0, "phys"); boss.hp = boss.max; hits += 1
+	assert(boss.broken > 0.0 and boss.tough > 1.0, "stagger")
+	var at = boss.pos
+	me.pos = boss.pos + Vector2(4, 0)
+	for i in 20: w.update(0.05)
+	assert(boss.pos == at, "broken boss stands still")
+	for i in 80: me.life = g.hero.st.life; w.update(0.05)
+	assert(boss.broken <= 0.0, "recovers")
+	# perfect dodge
+	w.enemies = [boss]; w.zones.clear(); w.shots.clear()
+	me.buffs = []; me.proc = {}
+	me.life = 50.0
+	me.dodge_t = 0.25
+	w.hurt(me, 30.0, "phys")
+	assert(me.life == 50.0 and me.buffs.any(func(b): return b.name == "Hunter's Focus"), "perfect dodge")
+	me.buffs = []; me.proc = {}; me.dodge_t = 0.03
+	w.hurt(me, 30.0, "phys")
+	assert(me.life == 50.0 and me.buffs.is_empty(), "late dodge is not perfect")
+	me.dodge_t = 0.0
+	# trophies and crafting
+	boss.hp = 1
+	w.damage_enemy(me, boss, 100.0, "phys")
+	var h = g.hero
+	assert(h.parts.get("gorm", 0) == 1, "trophy")
+	g.to_town()
+	var town_me = g.world.local
+	town_me.pos = Vector2(6, 12)
+	assert(g.interaction() == "smith")
+	for k in C.PARTS: h.parts[k] = 200
+	h.gold = 100000; h.bag = []
+	for boss_id in C.RELICS:
+		h.parts[boss_id] = 1
+		assert(h.make_relic(boss_id), "relic " + boss_id)
+		assert(not h.make_relic(boss_id), "trophy is used up")
+	for i in range(h.bag.size() - 1, -1, -1): h.equip(i)
+	var before = h.st.duplicate()
+	for i in BAL.TEMPER_MAX: assert(h.temper("weapon"), "temper")
+	assert(not h.temper("weapon") and h.st.max > before.max, "temper cap and damage")
+	for part in C.IMBUE:
+		for key in C.IMBUE[part]:
+			assert(h.imbue("body", part, key), "imbue " + key)
+			assert(Hero.describe(h.gear.body).any(func(l): return "(imbued)" in l))
+	g.gear_changed(); h.save()
+	var again = Hero.new(); assert(again.load_slot(0))
+	assert(again.gear.weapon.temper == BAL.TEMPER_MAX and again.st.max == h.st.max and again.parts == h.parts, "crafting saved")
+	# a Stage 3 character gets the trophies already earned
+	var d = h.to_dict(); d.erase("parts"); d.killed = ["saltshore", "keep"]
+	var up = Hero.new(); up.from_dict(d)
+	assert(up.parts.gorm == 1 and up.parts.maelor == 1, "old trophies")
+	print("stage 4 ok")
+
+func screens4():
+	g.new_character("reaver", "Bhim", 0, true)
+	g.menus.open_smith("relic"); await shot("smith_relic")
+	g.menus.open_smith("temper"); await shot("smith_temper")
+	g.menus.open_smith("imbue"); await shot("smith_imbue")
+	g.menus.close()
+	g.world.local.pos = Vector2(8, 12)
+	await shot("village")
+	g.enter("saltshore")
+	var w = g.world
+	var me = w.local
+	var beast = w.enemies.filter(func(e): return e.beast)[0]
+	me.pos = beast.pos + Vector2(2.5, 2.0)
+	w.props[0].pos = me.pos + Vector2(2.5, -2.0)
+	beast.state = "chase"
+	w._stagger(beast, 0.99); w._stagger(beast, 0.5)
+	for i in 4: w.update(0.03)
+	await shot("beast")
 
 func screens():
 	g.new_character("arcanist", "Mira", 0, true)

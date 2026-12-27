@@ -3,6 +3,7 @@ extends Control
 
 const D = preload("res://scripts/data.gd")
 const B = preload("res://scripts/build.gd")
+const BAL = preload("res://scripts/balance.gd")
 
 var game
 var font
@@ -110,14 +111,24 @@ func _draw():
 	_text(Vector2(sz.x / 2, 26), w.area.name, Color(0.9, 0.85, 0.65), 18)
 	if not w.is_town:
 		_minimap(w, sz)
-	if w.boss != null and w.boss.state != "idle":
+	# the big bar shows the boss, or a Marked Beast you are fighting
+	var foe = w.boss if w.boss != null and w.boss.state != "idle" else null
+	if foe == null:
+		for e in w.enemies:
+			if e.beast and e.state != "idle" and e.pos.distance_to(me.pos) < 12.0: foe = e
+	if foe != null:
 		var bw = min(560.0, sz.x * 0.5)
 		var p = Vector2(sz.x / 2 - bw / 2, 58)
-		_text(Vector2(sz.x / 2, 52), w.boss.name, Color(1, 0.75, 0.4), 19)
+		_text(Vector2(sz.x / 2, 52), foe.name, Color(1, 0.75, 0.4), 19)
 		draw_rect(Rect2(p, Vector2(bw, 14)), Color(0, 0, 0, 0.8))
-		draw_rect(Rect2(p, Vector2(bw * clamp(w.boss.hp / w.boss.max, 0.0, 1.0), 14)), Color(0.8, 0.12, 0.1))
+		draw_rect(Rect2(p, Vector2(bw * clamp(foe.hp / foe.max, 0.0, 1.0), 14)), Color(0.8, 0.12, 0.1))
 		draw_rect(Rect2(p, Vector2(bw, 14)), Color(0.7, 0.6, 0.35), false, 2.0)
-		draw_line(p + Vector2(bw / 2, 0), p + Vector2(bw / 2, 14), Color(1, 1, 1, 0.5), 1.0)
+		if foe.boss: draw_line(p + Vector2(bw / 2, 0), p + Vector2(bw / 2, 14), Color(1, 1, 1, 0.5), 1.0)
+		var broken = foe.broken > 0.0
+		var k = clamp(foe.broken / BAL.STAGGER_TIME if broken else foe.stag, 0.0, 1.0)
+		draw_rect(Rect2(p + Vector2(0, 17), Vector2(bw, 6)), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(p + Vector2(0, 17), Vector2(bw * k, 6)), Color(1.0, 0.95, 0.5) if broken else Color(0.95, 0.65, 0.15))
+		_text(p + Vector2(bw + 8, 25), "BROKEN" if broken else "stagger", Color(1.0, 0.85, 0.4), 12, false)
 	# party
 	var py = 74.0
 	for p in w.players.values():
@@ -127,7 +138,7 @@ func _draw():
 		draw_rect(Rect2(14, py + 17, 150, 7), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(14, py + 17, 150 * clamp(p.life / p.hero.st.life, 0.0, 1.0), 7), Color(0.8, 0.15, 0.12))
 		py += 34.0
-	var y = 110.0
+	var y = 120.0
 	for l in log_lines:
 		_text(Vector2(sz.x / 2, y), l.text, Color(l.color, min(1.0, l.t)), 18)
 		y += 24
@@ -144,6 +155,10 @@ func _minimap(w, sz):
 	for i in range(w.rooms.size() - 1):
 		draw_line(o + Vector2(w.rooms[i].get_center()) * k, o + Vector2(w.rooms[i + 1].get_center()) * k, Color(0.55, 0.55, 0.6, 0.6), 3)
 	var br = w.rooms.back()
+	for e in w.enemies:
+		if e.beast: draw_circle(o + e.pos * k, 4, Color(0.95, 0.3, 0.55))
+	for l in w.props:
+		if not l.used: draw_circle(o + l.pos * k, 3, Color(1.0, 0.75, 0.3))
 	draw_circle(o + Vector2(br.get_center()) * k, 5, Color(0.9, 0.2, 0.15) if w.portal == null else Color(0.6, 0.4, 1.0))
 	for p in w.players.values():
 		draw_circle(o + p.pos * k, 3.5, Color.WHITE if p == w.local else Color(0.4, 1.0, 0.5))

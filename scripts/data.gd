@@ -155,14 +155,27 @@ const MONSTERS = {
 #  summon - calls monsters                           blink  - teleports next to you
 #  lines  - rows of eruptions                        wave   - expanding ring with one safe gap
 const BOSSES = {
-	"gorm": {"name": "Mechho Bhoot, the Fish-Eater", "hp": 1400, "dmg": 16, "speed": 2.2, "r": 0.85, "color": Color(0.5, 0.4, 0.3), "el": "phys", "moves": ["slam", "charge"], "enrage": ["ring"], "minion": "crab"},
-	"leech": {"name": "The Petni of the Reeds", "hp": 2600, "dmg": 17, "speed": 1.7, "r": 1.0, "color": Color(0.45, 0.15, 0.3), "el": "chaos", "moves": ["pools", "fan", "summon"], "enrage": ["ring"], "minion": "spitter"},
-	"magistrate": {"name": "Skondhokata, the Headless", "hp": 4200, "dmg": 19, "speed": 2.4, "r": 0.7, "color": Color(0.25, 0.22, 0.3), "el": "light", "moves": ["ring", "blink", "slam"], "enrage": ["lines"], "minion": "hound"},
-	"glutton": {"name": "Khokkosh the Ravenous", "hp": 6500, "dmg": 22, "speed": 1.8, "r": 1.15, "color": Color(0.7, 0.55, 0.4), "el": "fire", "moves": ["charge", "pools", "slam"], "enrage": ["summon"], "minion": "bloat"},
-	"osric": {"name": "The Brahmadaitya", "hp": 6000, "dmg": 21, "speed": 2.1, "r": 0.75, "color": Color(0.85, 0.82, 0.68), "el": "chaos", "moves": ["spiral", "summon", "fan"], "enrage": ["wave"], "minion": "skeleton"},
-	"thornmaw": {"name": "Shakchunni of the Sheora Tree", "hp": 9500, "dmg": 24, "speed": 2.0, "r": 1.1, "color": Color(0.2, 0.4, 0.15), "el": "phys", "moves": ["lines", "fan", "charge"], "enrage": ["pools", "spiral"], "minion": "brute"},
-	"vell": {"name": "Nishi, the Night Caller", "hp": 12000, "dmg": 25, "speed": 2.3, "r": 0.7, "color": Color(0.5, 0.75, 0.85), "el": "cold", "moves": ["wave", "ring", "blink"], "enrage": ["spiral", "slam"], "minion": "acolyte"},
-	"maelor": {"name": "Nikumbha, the Rakkhosh King", "hp": 24000, "dmg": 28, "speed": 2.4, "r": 1.1, "color": Color(0.1, 0.35, 0.55), "el": "cold", "moves": ["slam", "charge", "wave", "fan"], "enrage": ["spiral", "lines", "summon"], "minion": "acolyte"},
+	"gorm": {"name": "Mechho Bhoot, the Fish-Eater", "hp": 1400, "dmg": 16, "speed": 2.2, "r": 0.85, "color": Color(0.5, 0.4, 0.3), "el": "phys", "moves": ["slam", "charge"], "enrage": ["ring"], "final": "rain", "minion": "crab"},
+	"leech": {"name": "The Petni of the Reeds", "hp": 2600, "dmg": 17, "speed": 1.7, "r": 1.0, "color": Color(0.45, 0.15, 0.3), "el": "chaos", "moves": ["pools", "fan", "summon"], "enrage": ["ring"], "final": "cross", "minion": "spitter"},
+	"magistrate": {"name": "Skondhokata, the Headless", "hp": 4200, "dmg": 19, "speed": 2.4, "r": 0.7, "color": Color(0.25, 0.22, 0.3), "el": "light", "moves": ["ring", "blink", "slam"], "enrage": ["lines"], "final": "cross", "minion": "hound"},
+	"glutton": {"name": "Khokkosh the Ravenous", "hp": 6500, "dmg": 22, "speed": 1.8, "r": 1.15, "color": Color(0.7, 0.55, 0.4), "el": "fire", "moves": ["charge", "pools", "slam"], "enrage": ["summon"], "final": "rain", "minion": "bloat"},
+	"osric": {"name": "The Brahmadaitya", "hp": 6000, "dmg": 21, "speed": 2.1, "r": 0.75, "color": Color(0.85, 0.82, 0.68), "el": "chaos", "moves": ["spiral", "summon", "fan"], "enrage": ["wave"], "final": "rain", "minion": "skeleton"},
+	"thornmaw": {"name": "Shakchunni of the Sheora Tree", "hp": 9500, "dmg": 24, "speed": 2.0, "r": 1.1, "color": Color(0.2, 0.4, 0.15), "el": "phys", "moves": ["lines", "fan", "charge"], "enrage": ["pools", "spiral"], "final": "cross", "minion": "brute"},
+	"vell": {"name": "Nishi, the Night Caller", "hp": 12000, "dmg": 25, "speed": 2.3, "r": 0.7, "color": Color(0.5, 0.75, 0.85), "el": "cold", "moves": ["wave", "ring", "blink"], "enrage": ["spiral", "slam"], "final": "cross", "minion": "acolyte"},
+	"maelor": {"name": "Nikumbha, the Rakkhosh King", "hp": 24000, "dmg": 28, "speed": 2.4, "r": 1.1, "color": Color(0.1, 0.35, 0.55), "el": "cold", "moves": ["slam", "charge", "wave", "fan"], "enrage": ["spiral", "lines", "summon"], "final": "rain", "minion": "acolyte"},
+}
+
+# A named elite somewhere in each area, with moves borrowed from the bosses.
+# moves can be: slam, charge, ring, fan, pools, blink, lines, wave, rain, cross
+const BEASTS = {
+	"saltshore": {"name": "Old Pincer", "type": "crab", "moves": ["slam"]},
+	"reedmire": {"name": "Bloatthroat", "type": "spitter", "moves": ["fan", "pools"]},
+	"gallows": {"name": "Ash-Jaw", "type": "hound", "moves": ["charge", "slam"]},
+	"cellar": {"name": "The Granary King", "type": "crab", "moves": ["ring", "charge"]},
+	"barrows": {"name": "Sergeant Rattle", "type": "skeleton", "moves": ["fan", "rain"]},
+	"thornwood": {"name": "Rootback", "type": "brute", "moves": ["lines", "slam"]},
+	"chapel": {"name": "Mother Murk", "type": "acolyte", "moves": ["ring", "blink", "pools"]},
+	"keep": {"name": "The Royal Lantern", "type": "wisp", "moves": ["cross", "rain", "wave"]},
 }
 
 # Areas of each act. "next" areas unlock when this area's boss dies.
