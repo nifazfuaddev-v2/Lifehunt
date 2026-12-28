@@ -10,7 +10,7 @@ const SLOTS = ["weapon", "offhand", "helm", "body", "gloves", "boots", "belt", "
 const RARITY_NAMES = ["Normal", "Magic", "Rare", "Unique"]
 const RARITY_COLORS = [Color(0.85, 0.85, 0.85), Color(0.45, 0.6, 1.0), Color(1.0, 0.88, 0.35), Color(0.85, 0.48, 0.2)]
 const BAG_SIZE = 40
-const MAX_LEVEL = 60
+const MAX_LEVEL = 80
 
 var slot_id = 0
 var cls = "reaver"
@@ -390,19 +390,19 @@ func take_gift(name, i):
 	recalc()
 
 # a ready-made hunter for trying things out
-func make_sandbox():
+func make_sandbox(at_level = 24):
 	sandbox = true
-	level = 24
-	gold = 8000
+	level = at_level
+	gold = 300 * at_level + 1000
 	for k in B.ESSENCE: essence[k] = 300
 	unlocked = D.AREAS.keys()
 	for s in ["weapon", "body", "helm", "boots", "gloves", "amulet"]:
-		var it = roll_item(22, 0.0, "shield" if s == "offhand" else s, 2)
+		var it = roll_item(at_level - 2, 0.0, "shield" if s == "offhand" else s, 2)
 		if s == "weapon":
 			while it.type != D.CLASSES[cls].weapon:
-				it = roll_item(22, 0.0, s, 2)
+				it = roll_item(at_level - 2, 0.0, s, 2)
 		gear[s] = it
-	for k in C.PARTS: parts[k] = 150
+	for k in C.PARTS: parts[k] = 250
 	for k in C.TROPHIES: parts[k] = 1
 	recalc()
 

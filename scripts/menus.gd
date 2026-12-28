@@ -104,7 +104,7 @@ func _row(parent):
 # ---------- screens ----------
 func open_title(note = ""):
 	var v = _start("title", "LIFEHUNT", 0.92)
-	_label(v, "Three acts of the hunt").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, "Five acts, forty bosses").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if note != "":
 		_label(v, note, Color(1, 0.55, 0.45), 14, 420).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 3:
@@ -134,8 +134,11 @@ func open_create(slot):
 	name_edit.custom_minimum_size.x = 300
 	name_edit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(name_edit)
-	var test_box = CheckBox.new()
-	test_box.text = "Test hunter: start at level 24 with all Hearts, waypoints, essence and gear"
+	var test_box = OptionButton.new()
+	for option in [["Normal start", 0], ["Test hunter, level 24  (Acts 1 and 2)", 24], ["Test hunter, level 38  (Acts 3 and 4)", 38], ["Test hunter, level 50  (Act 5)", 50]]:
+		test_box.add_item(option[0])
+		test_box.set_item_metadata(test_box.item_count - 1, option[1])
+	test_box.tooltip_text = "A test hunter has all Hearts and waypoints, plus essence, parts and gear"
 	test_box.focus_mode = Control.FOCUS_NONE
 	test_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(test_box)
@@ -148,7 +151,7 @@ func open_create(slot):
 		var c = D.CLASSES[id]
 		var card = VBoxContainer.new()
 		grid.add_child(card)
-		_button(card, c.name, func(): game.new_character(id, name_edit.text.strip_edges(), slot, test_box.button_pressed), 300, c.color.lightened(0.35))
+		_button(card, c.name, func(): game.new_character(id, name_edit.text.strip_edges(), slot, test_box.get_selected_metadata()), 300, c.color.lightened(0.35))
 		_label(card, c.desc, Color(0.85, 0.83, 0.78), 13, 300)
 		var names = c.skills.map(func(s): return D.SKILLS[s].name)
 		_label(card, "Skills: " + ", ".join(names), Color(0.6, 0.8, 1.0), 12, 300)

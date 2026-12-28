@@ -6,6 +6,8 @@ const ENEMY_DAMAGE = 1.0    # every monster and boss hit
 const BOSS_LIFE = 1.0
 const BEAST_LIFE = 7.0      # Marked Beast life, times the life of its kind
 const XP = 1.0
+const XP_ABOVE = 0.18       # experience lost per level you are above the area (past the first)
+const XP_BELOW = 0.2        # experience gained per level you are below it
 const ESSENCE = 1.0
 
 # stagger: fill the bar to leave a boss or Marked Beast helpless

@@ -17,7 +17,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Menus = preload("res://scripts/menus.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
-const VERSION = 5  # both sides must match
+const VERSION = 6  # both sides must match
 
 var hero = null
 var world = null
@@ -62,10 +62,11 @@ func is_client():
 	return net.active() and not net.hosting
 
 # ---------- characters and travel ----------
-func new_character(cls, name, slot, test_hunter = false):
+# test_hunter: 0 for a normal start, otherwise the level to start at
+func new_character(cls, name, slot, test_hunter = 0):
 	hero = Hero.new()
 	hero.create(cls, name if name != "" else D.CLASSES[cls].name, slot)
-	if test_hunter: hero.make_sandbox()
+	if test_hunter: hero.make_sandbox(test_hunter)
 	parked = null
 	restock()
 	if test_hunter:

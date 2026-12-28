@@ -159,6 +159,18 @@ const MONSTERS = {
 	"drummer": {"name": "Bone Drummer", "ai": "summoner", "hp": 45, "dmg": 9, "speed": 2.0, "r": 0.42, "color": Color(0.85, 0.75, 0.6), "el": "phys"},
 	"mender": {"name": "Pearl Mender", "ai": "healer", "hp": 34, "dmg": 8, "speed": 2.3, "r": 0.36, "color": Color(0.95, 0.7, 0.85), "el": "cold"},
 	"rotcap": {"name": "Rot Cap", "ai": "bomber", "hp": 30, "dmg": 20, "speed": 2.3, "r": 0.48, "color": Color(0.6, 0.3, 0.65), "el": "chaos"},
+	"mist": {"name": "Mist Walker", "ai": "melee", "hp": 36, "dmg": 10, "speed": 3.0, "r": 0.36, "color": Color(0.7, 0.8, 0.85), "el": "cold"},
+	"goat": {"name": "Cliff Ram", "ai": "charger", "hp": 44, "dmg": 12, "speed": 3.1, "r": 0.42, "color": Color(0.55, 0.48, 0.4), "el": "phys"},
+	"crow": {"name": "Storm Crow", "ai": "leaper", "hp": 30, "dmg": 11, "speed": 3.3, "r": 0.34, "color": Color(0.18, 0.2, 0.32), "el": "light"},
+	"thunderer": {"name": "Thunder Drummer", "ai": "caster", "hp": 34, "dmg": 11, "speed": 2.1, "r": 0.4, "color": Color(0.9, 0.8, 0.3), "el": "light"},
+	"cairn": {"name": "Cairn Guard", "ai": "brute", "hp": 150, "dmg": 19, "speed": 1.8, "r": 0.65, "color": Color(0.45, 0.5, 0.48), "el": "phys"},
+	"hollow_monk": {"name": "Hollow Monk", "ai": "healer", "hp": 40, "dmg": 9, "speed": 2.3, "r": 0.36, "color": Color(0.85, 0.45, 0.15), "el": "fire"},
+	"ashling": {"name": "Ash Ghoul", "ai": "bomber", "hp": 32, "dmg": 22, "speed": 2.8, "r": 0.42, "color": Color(0.4, 0.38, 0.36), "el": "fire"},
+	"keeper": {"name": "Pyre Keeper", "ai": "summoner", "hp": 52, "dmg": 10, "speed": 2.0, "r": 0.42, "color": Color(0.7, 0.25, 0.15), "el": "fire", "child": "ashling"},
+	"fetter": {"name": "Chain Bearer", "ai": "brute", "hp": 160, "dmg": 20, "speed": 1.9, "r": 0.65, "color": Color(0.3, 0.3, 0.35), "el": "phys"},
+	"vulture": {"name": "Pale Vulture", "ai": "leaper", "hp": 36, "dmg": 12, "speed": 3.3, "r": 0.38, "color": Color(0.8, 0.75, 0.65), "el": "chaos"},
+	"cinder": {"name": "Cinder Witch", "ai": "caster", "hp": 36, "dmg": 12, "speed": 2.2, "r": 0.36, "color": Color(0.95, 0.45, 0.2), "el": "fire"},
+	"scribe": {"name": "Soul Scribe", "ai": "ranged", "hp": 38, "dmg": 11, "speed": 2.3, "r": 0.35, "color": Color(0.5, 0.3, 0.6), "el": "chaos"},
 }
 
 # Boss moves (see world.gd boss_move()):
@@ -171,6 +183,9 @@ const MONSTERS = {
 #  sweep  - turning arms of eruptions                orbs   - slow shots that follow you
 #  cage   - ring around you, then the middle         wall   - a line of shots with one gap
 #  pull   - drags you in, then strikes around itself
+#  strike - lightning finds you three times          quake  - rings of eruptions spreading out
+#  stalk  - eruptions that follow your steps         doom   - everything burns but the green circles
+#  spokes - six still lines, then six between them
 const BOSSES = {
 	"gorm": {"name": "Mechho Bhoot, the Fish-Eater", "hp": 1400, "dmg": 16, "speed": 2.2, "r": 0.85, "color": Color(0.5, 0.4, 0.3), "el": "phys", "moves": ["slam", "charge"], "enrage": ["ring"], "final": "rain", "minion": "crab"},
 	"leech": {"name": "The Petni of the Reeds", "hp": 2600, "dmg": 17, "speed": 1.7, "r": 1.0, "color": Color(0.45, 0.15, 0.3), "el": "chaos", "moves": ["pools", "fan", "summon"], "enrage": ["ring"], "final": "cross", "minion": "spitter"},
@@ -196,6 +211,22 @@ const BOSSES = {
 	"andha": {"name": "Andha, the Blind Ferryman", "hp": 140000, "dmg": 38, "speed": 2.2, "r": 0.9, "color": Color(0.3, 0.35, 0.5), "el": "cold", "moves": ["pull", "wave", "sweep"], "enrage": ["orbs"], "final": "lines", "minion": "eel"},
 	"mani": {"name": "Manidhar, the Jewel-Hooded", "hp": 165000, "dmg": 39, "speed": 2.3, "r": 1.15, "color": Color(0.3, 0.8, 0.55), "el": "light", "moves": ["spiral", "lines", "charge"], "enrage": ["cage", "sweep"], "final": "wall", "minion": "eel"},
 	"kaalnaag": {"name": "Kaal-Naag, of a Thousand Coils", "hp": 260000, "dmg": 42, "speed": 2.3, "r": 1.35, "color": Color(0.12, 0.3, 0.45), "el": "chaos", "moves": ["sweep", "wall", "slam", "pull"], "enrage": ["spiral", "cage", "orbs", "summon"], "final": "rain", "minion": "adder"},
+	"meghdanob": {"name": "Megha-Danob, the Cloud Giant", "hp": 165000, "dmg": 44, "speed": 2.1, "r": 1.3, "color": Color(0.65, 0.72, 0.82), "el": "cold", "moves": ["slam", "quake"], "enrage": ["orbs"], "final": "doom", "minion": "mist"},
+	"jatadhari": {"name": "The Matted Hermit", "hp": 182000, "dmg": 44, "speed": 2.3, "r": 0.95, "color": Color(0.55, 0.4, 0.28), "el": "chaos", "moves": ["lines", "cage", "pools"], "enrage": ["stalk"], "final": "quake", "minion": "goat"},
+	"bajpakhi": {"name": "Baj-Pakhi, the Thunder Hawk", "hp": 198000, "dmg": 46, "speed": 3.0, "r": 1.0, "color": Color(0.85, 0.75, 0.35), "el": "light", "moves": ["charge", "fan", "strike"], "enrage": ["spokes"], "final": "doom", "minion": "crow"},
+	"kupi": {"name": "Kupi-Burhi, the Lamp Crone", "hp": 198000, "dmg": 45, "speed": 2.0, "r": 0.9, "color": Color(0.95, 0.65, 0.25), "el": "fire", "moves": ["orbs", "ring", "pools"], "enrage": ["stalk"], "final": "spiral", "minion": "mist"},
+	"shila": {"name": "Shila-Rakkhosh, the Walking Cliff", "hp": 248000, "dmg": 50, "speed": 1.6, "r": 1.45, "color": Color(0.45, 0.46, 0.44), "el": "phys", "moves": ["slam", "quake", "charge"], "enrage": ["wall", "doom"], "final": "cross", "minion": "goat"},
+	"toad": {"name": "Byang-Raj, the Rain Caller", "hp": 242000, "dmg": 48, "speed": 1.9, "r": 1.35, "color": Color(0.3, 0.6, 0.4), "el": "cold", "moves": ["pools", "summon", "wall"], "enrage": ["strike"], "final": "doom", "minion": "crow"},
+	"kapalik": {"name": "The Kapalik of the High Shrine", "hp": 275000, "dmg": 50, "speed": 2.4, "r": 1.0, "color": Color(0.7, 0.15, 0.15), "el": "chaos", "moves": ["cage", "fan", "stalk", "blink"], "enrage": ["spokes", "summon"], "final": "quake", "minion": "hollow_monk"},
+	"jhor": {"name": "Kalboishakhi, the Storm Mother", "hp": 413000, "dmg": 52, "speed": 2.6, "r": 1.3, "color": Color(0.35, 0.4, 0.65), "el": "light", "moves": ["strike", "spokes", "pull", "orbs"], "enrage": ["doom", "stalk", "quake"], "final": "doom", "minion": "crow"},
+	"warden_gate": {"name": "Darwan, the Gate Warden", "hp": 248000, "dmg": 54, "speed": 2.2, "r": 1.25, "color": Color(0.35, 0.32, 0.4), "el": "phys", "moves": ["slam", "wall", "pull"], "enrage": ["cage"], "final": "quake", "minion": "ashling"},
+	"chita": {"name": "Chita-Rani, the Pyre Queen", "hp": 264000, "dmg": 55, "speed": 2.3, "r": 1.0, "color": Color(0.95, 0.4, 0.15), "el": "fire", "moves": ["pools", "fan", "stalk"], "enrage": ["spokes"], "final": "doom", "minion": "ashling"},
+	"shakun": {"name": "Maha-Shakun, the Carrion Lord", "hp": 280000, "dmg": 56, "speed": 2.9, "r": 1.15, "color": Color(0.75, 0.68, 0.55), "el": "chaos", "moves": ["charge", "ring", "cage"], "enrage": ["spiral", "strike"], "final": "cross", "minion": "vulture"},
+	"jora": {"name": "Jora-Mundo, the Twin-Skulled", "hp": 280000, "dmg": 56, "speed": 2.2, "r": 1.2, "color": Color(0.88, 0.85, 0.72), "el": "cold", "moves": ["spokes", "orbs", "summon"], "enrage": ["quake", "wall"], "final": "doom", "minion": "scribe"},
+	"lekhok": {"name": "Lekhok, Judge of Ledgers", "hp": 297000, "dmg": 56, "speed": 2.0, "r": 1.1, "color": Color(0.5, 0.3, 0.65), "el": "chaos", "moves": ["lines", "cage", "strike"], "enrage": ["doom", "orbs"], "final": "spokes", "minion": "scribe"},
+	"shikol": {"name": "Shikol-Raj, the Chain King", "hp": 363000, "dmg": 60, "speed": 2.1, "r": 1.35, "color": Color(0.32, 0.32, 0.38), "el": "phys", "moves": ["pull", "wall", "slam", "charge"], "enrage": ["spokes", "quake"], "final": "doom", "minion": "ashling"},
+	"mashan": {"name": "Mashan, Lord of the Burning Ground", "hp": 396000, "dmg": 60, "speed": 2.4, "r": 1.25, "color": Color(0.55, 0.55, 0.55), "el": "fire", "moves": ["stalk", "spiral", "cage", "summon"], "enrage": ["doom", "strike"], "final": "quake", "minion": "ashling"},
+	"first": {"name": "Aadi Shikari, the First Hunter", "hp": 726000, "dmg": 64, "speed": 3.0, "r": 1.15, "color": Color(0.7, 0.1, 0.2), "el": "chaos", "moves": ["charge", "fan", "pull", "cage", "stalk", "strike"], "enrage": ["doom", "spokes", "quake", "wave", "spiral"], "final": "doom", "minion": "vulture"},
 }
 
 # A named elite somewhere in each area, with moves borrowed from the bosses.
@@ -225,6 +256,22 @@ const BEASTS = {
 	"ferry": {"name": "Lantern Coil", "type": "eel", "moves": ["orbs", "cross"]},
 	"sanctum": {"name": "The Twice-Shed", "type": "adder", "moves": ["cross", "pull"]},
 	"throne": {"name": "Throne Guard", "type": "shellback", "moves": ["sweep", "slam"]},
+	"cloudfoot": {"name": "Broken Horn", "type": "goat", "moves": ["charge", "slam"]},
+	"terraces": {"name": "The Plucker", "type": "hollow_monk", "moves": ["pools", "ring"]},
+	"monastery": {"name": "Bell Keeper", "type": "cairn", "moves": ["slam", "quake"]},
+	"lamphall": {"name": "Guttering One", "type": "hollow_monk", "moves": ["orbs", "cage"]},
+	"gorge": {"name": "Old Boulder", "type": "cairn", "moves": ["quake", "lines"]},
+	"peaks": {"name": "Drizzle", "type": "mist", "moves": ["ring", "pools"]},
+	"shrine": {"name": "Skull Bearer", "type": "hollow_monk", "moves": ["cage", "stalk"]},
+	"summit": {"name": "Squall", "type": "thunderer", "moves": ["strike", "ring"]},
+	"ashgate": {"name": "Rustjaw", "type": "fetter", "moves": ["charge", "pull"]},
+	"pyres": {"name": "Smoulder", "type": "cinder", "moves": ["pools", "stalk"]},
+	"river": {"name": "Ragwing", "type": "vulture", "moves": ["charge", "fan"]},
+	"ossuary": {"name": "The Uncounted", "type": "scribe", "moves": ["spiral", "ring"]},
+	"court5": {"name": "Red Ink", "type": "scribe", "moves": ["lines", "cage"]},
+	"chains": {"name": "Link", "type": "fetter", "moves": ["pull", "wall"]},
+	"ghat": {"name": "Cold Ember", "type": "keeper", "moves": ["ring", "stalk"]},
+	"last": {"name": "The First Hound", "type": "vulture", "moves": ["charge", "quake", "strike"]},
 }
 
 # Areas of each act. "next" areas unlock when this area's boss dies.
@@ -232,6 +279,8 @@ const ACTS = [
 	{"name": "Act 1: The Tide Country", "areas": ["saltshore", "reedmire", "gallows", "cellar", "barrows", "thornwood", "chapel", "keep"]},
 	{"name": "Act 2: The Red Soil", "areas": ["redroad", "indigo", "works", "hollow", "court", "shal", "well", "haveli"]},
 	{"name": "Act 3: The Under-River", "areas": ["sinkhole", "roots", "steps", "grotto", "market", "ferry", "sanctum", "throne"]},
+	{"name": "Act 4: The Cloud Hills", "areas": ["cloudfoot", "terraces", "monastery", "lamphall", "gorge", "peaks", "shrine", "summit"]},
+	{"name": "Act 5: The Burning Ground", "areas": ["ashgate", "pyres", "river", "ossuary", "court5", "chains", "ghat", "last"]},
 ]
 
 const AREAS = {
@@ -258,5 +307,21 @@ const AREAS = {
 	"market": {"name": "The Bone Market", "level": 30, "floor": Color(0.38, 0.34, 0.28), "wall": Color(0.32, 0.26, 0.2), "monsters": ["drummer", "mender", "rotcap", "adder"], "boss": "hawker", "rooms": 9, "next": ["ferry"], "scene": "cave"},
 	"ferry": {"name": "The Black Ferry", "level": 32, "floor": Color(0.2, 0.22, 0.3), "wall": Color(0.1, 0.12, 0.2), "monsters": ["eel", "mender", "shellback", "drummer"], "boss": "andha", "rooms": 9, "next": ["sanctum"], "scene": "cave"},
 	"sanctum": {"name": "Coil Sanctum", "level": 33, "floor": Color(0.22, 0.34, 0.34), "wall": Color(0.12, 0.24, 0.28), "monsters": ["adder", "shellback", "mender", "eel", "drummer"], "boss": "mani", "rooms": 9, "next": ["throne"], "scene": "cave"},
-	"throne": {"name": "The Serpent Throne", "level": 35, "floor": Color(0.18, 0.26, 0.3), "wall": Color(0.08, 0.2, 0.2), "monsters": ["adder", "eel", "shellback", "drummer", "mender", "rotcap"], "boss": "kaalnaag", "rooms": 10, "next": [], "scene": "cave"},
+	"throne": {"name": "The Serpent Throne", "level": 35, "floor": Color(0.18, 0.26, 0.3), "wall": Color(0.08, 0.2, 0.2), "monsters": ["adder", "eel", "shellback", "drummer", "mender", "rotcap"], "boss": "kaalnaag", "rooms": 10, "next": ["cloudfoot"], "scene": "cave"},
+	"cloudfoot": {"name": "Foot of the Cloud Hills", "level": 37, "floor": Color(0.3, 0.38, 0.28), "wall": Color(0.36, 0.4, 0.42), "monsters": ["mist", "goat", "crow"], "boss": "meghdanob", "rooms": 8, "next": ["terraces"], "scene": "hill"},
+	"terraces": {"name": "Tea Terraces", "level": 38, "floor": Color(0.24, 0.36, 0.2), "wall": Color(0.14, 0.3, 0.18), "monsters": ["goat", "crow", "hollow_monk", "mist"], "boss": "jatadhari", "rooms": 9, "next": ["monastery"], "scene": "hill"},
+	"monastery": {"name": "Silent Monastery", "level": 40, "floor": Color(0.42, 0.34, 0.26), "wall": Color(0.5, 0.2, 0.14), "monsters": ["hollow_monk", "cairn", "thunderer"], "boss": "bajpakhi", "rooms": 9, "next": ["gorge", "lamphall"], "scene": "hill"},
+	"lamphall": {"name": "Hall of Lamps (optional)", "level": 41, "floor": Color(0.24, 0.2, 0.18), "wall": Color(0.38, 0.3, 0.16), "monsters": ["hollow_monk", "mist", "thunderer"], "boss": "kupi", "rooms": 7, "next": [], "scene": "hill"},
+	"gorge": {"name": "Thunder Gorge", "level": 42, "floor": Color(0.34, 0.34, 0.36), "wall": Color(0.2, 0.24, 0.3), "monsters": ["goat", "crow", "thunderer", "cairn"], "boss": "shila", "rooms": 9, "next": ["peaks"], "scene": "hill"},
+	"peaks": {"name": "The Weeping Peaks", "level": 43, "floor": Color(0.36, 0.42, 0.44), "wall": Color(0.28, 0.32, 0.4), "monsters": ["mist", "crow", "hollow_monk", "thunderer", "goat"], "boss": "toad", "rooms": 9, "next": ["shrine"], "scene": "hill"},
+	"shrine": {"name": "The High Shrine", "level": 45, "floor": Color(0.4, 0.3, 0.3), "wall": Color(0.3, 0.14, 0.16), "monsters": ["cairn", "hollow_monk", "thunderer", "crow"], "boss": "kapalik", "rooms": 9, "next": ["summit"], "scene": "hill"},
+	"summit": {"name": "Storm Summit", "level": 46, "floor": Color(0.3, 0.33, 0.4), "wall": Color(0.18, 0.2, 0.3), "monsters": ["mist", "goat", "crow", "thunderer", "cairn", "hollow_monk"], "boss": "jhor", "rooms": 10, "next": ["ashgate"], "scene": "hill"},
+	"ashgate": {"name": "The Ashen Gate", "level": 48, "floor": Color(0.3, 0.27, 0.26), "wall": Color(0.16, 0.14, 0.14), "monsters": ["ashling", "vulture", "fetter"], "boss": "warden_gate", "rooms": 8, "next": ["pyres"], "scene": "ash"},
+	"pyres": {"name": "Field of Pyres", "level": 49, "floor": Color(0.34, 0.22, 0.18), "wall": Color(0.22, 0.12, 0.1), "monsters": ["ashling", "cinder", "keeper", "vulture"], "boss": "chita", "rooms": 9, "next": ["river"], "scene": "ash"},
+	"river": {"name": "The River of Ash", "level": 51, "floor": Color(0.36, 0.36, 0.36), "wall": Color(0.2, 0.2, 0.22), "monsters": ["vulture", "scribe", "ashling", "mist"], "boss": "shakun", "rooms": 9, "next": ["court5", "ossuary"], "scene": "ash"},
+	"ossuary": {"name": "The Ossuary (optional)", "level": 52, "floor": Color(0.42, 0.4, 0.34), "wall": Color(0.36, 0.34, 0.28), "monsters": ["scribe", "fetter", "keeper"], "boss": "jora", "rooms": 7, "next": [], "scene": "ash"},
+	"court5": {"name": "The Hall of Ledgers", "level": 52, "floor": Color(0.28, 0.24, 0.32), "wall": Color(0.2, 0.14, 0.28), "monsters": ["scribe", "cinder", "fetter", "keeper"], "boss": "lekhok", "rooms": 9, "next": ["chains"], "scene": "ash"},
+	"chains": {"name": "The Chain Works", "level": 54, "floor": Color(0.24, 0.24, 0.28), "wall": Color(0.14, 0.14, 0.18), "monsters": ["fetter", "ashling", "vulture", "keeper", "cinder"], "boss": "shikol", "rooms": 9, "next": ["ghat"], "scene": "ash"},
+	"ghat": {"name": "The Last Ghat", "level": 55, "floor": Color(0.36, 0.2, 0.16), "wall": Color(0.2, 0.1, 0.1), "monsters": ["ashling", "cinder", "scribe", "fetter", "vulture"], "boss": "mashan", "rooms": 9, "next": ["last"], "scene": "ash"},
+	"last": {"name": "Where the Hunt Ends", "level": 57, "floor": Color(0.2, 0.16, 0.2), "wall": Color(0.1, 0.06, 0.1), "monsters": ["ashling", "vulture", "fetter", "cinder", "scribe", "keeper"], "boss": "first", "rooms": 10, "next": [], "scene": "ash"},
 }

@@ -1,17 +1,25 @@
-LIFEHUNT  -  Stage 5 (Acts 2 and 3)
+LIFEHUNT  -  Stage 6 (all five acts, 40 bosses)
 
 PLAY (Windows 10/11, 64-bit)
   Extract everything, then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
 
-NEW IN STAGE 5
+NEW IN STAGE 6
+  Act 4: The Cloud Hills and Act 5: The Burning Ground, 8 areas each.
+  16 more bosses (40 in all), 16 Marked Beasts, 12 new monsters.
+  New boss attacks. When the ground burns, stand in a green circle.
+  8 new Hearts (24 in all) and 16 new relics. Level cap 80.
+  Experience now slows if you are above an area's level and speeds up if
+  you are below it.
+  Test hunters can start at level 24, 38 or 50.
+
+STAGE 5
   Act 2: The Red Soil and Act 3: The Under-River, 8 areas each.
   16 new bosses (24 in all), 16 Marked Beasts, 12 new monsters.
   Monsters that leap, mark the ground, summon and heal.
   8 new Hearts and 16 new boss relics. Level cap 60.
   Kill the Rakkhosh King to open Act 2; if you already have, it is open.
-  The Test hunter now starts at level 24 with every waypoint open.
 
 STAGE 4
   Stagger         Hits fill the orange bar under a boss's life. When it is
@@ -34,7 +42,7 @@ STAGE 3
                   to get the essence back.
   Awakening (U)   Defeat Skondhokata for your first two gifts and the
                   Rakkhosh King for all four. Each class has 3 Awakenings.
-  Test hunter     Tick this when creating a character to start at level 24
+  Test hunter     Choose this when creating a character to start high
                   with every Heart, waypoint, essence and gear.
 
 CO-OP (2 to 4 players, everyone needs this same version)
@@ -76,5 +84,4 @@ SAVES
   essence for their level.
 
 ROADMAP
-  Stage 6  Acts 4 and 5 (40 bosses)
   Stage 7  The Hunt, music, polish

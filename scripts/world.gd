@@ -43,6 +43,8 @@ var props = []  # offering lamps
 var time = 0.0
 var shake = 0.0
 var later = []  # skills a spirit will repeat (Ascetic Heart)
+var later_strikes = []  # boss eruptions still to be aimed
+const SAFE_RADIUS = 1.6
 
 func setup(id):
 	area_id = id
@@ -192,6 +194,13 @@ func sees(a, b):
 # ---------- monsters ----------
 func _power(level):
 	return 1.0 + 0.42 * (level - 1)
+
+# experience keeps hunters close to the level of where they are hunting
+static func xp_share(hero_level, area_level):
+	var diff = hero_level - area_level
+	if diff > 1: return max(0.03, 1.0 - BAL.XP_ABOVE * (diff - 1))
+	if diff < -1: return min(2.0, 1.0 + BAL.XP_BELOW * (-diff - 1))
+	return 1.0
 
 # later acts need far more experience per level
 func _xp_rate():
@@ -440,6 +449,10 @@ func cast(p, slot, target, echo = false):
 	if "ferry" in hearts:
 		p.buffs = p.buffs.filter(func(b): return b.name != "Ferry ward")
 		p.buffs.append({"stats": {"guard": 0.3}, "t": 1.5, "name": "Ferry ward", "color": Color(0.55, 0.6, 0.8)})
+	if "lamp" in hearts and not echo: p.life = min(st.life, p.life + st.life * 0.06)
+	if "hawk" in hearts:
+		p.buffs = p.buffs.filter(func(b): return b.name != "Hawk's haste")
+		p.buffs.append({"stats": {"speed": 0.25, "move": 0.25}, "t": 2.0, "name": "Hawk's haste", "color": Color(0.9, 0.85, 0.45)})
 	if "jewel" in hearts and not echo and p.proc.get("jewel", 0.0) <= 0.0:
 		p.proc.jewel = 4.0
 		zones.append({"pos": p.pos, "radius": 0.4, "delay": 0.0, "dur": 4.0, "totem": true, "rate": 0.5, "next": 0.3, "mult": 0.35, "el": "light", "hostile": false})
@@ -482,6 +495,8 @@ func damage_enemy(p, e, mult, el, h = ""):
 	more *= 1.0 + st.far / 100.0 * clamp((p.pos.distance_to(e.pos) - 3.0) / 5.0, 0.0, 1.0)
 	if e.shock > 0: more *= 1.2
 	if h != "" and "tiger" in h and e.hp > e.max * 0.5: more *= 1.45
+	if h != "" and "stone" in h: more *= 1.25
+	if h != "" and "hunter" in h and e.hp < e.max * 0.35: more *= 1.8
 	dmg *= more
 	if e.broken > 0.0: dmg *= BAL.STAGGER_DAMAGE
 	var crit = randf() * 100.0 < st.crit
@@ -510,6 +525,19 @@ func damage_enemy(p, e, mult, el, h = ""):
 		if "weeping" in hearts and p.proc.get("weeping", 0.0) <= 0.0:
 			p.proc.weeping = 0.8
 			zones.append({"pos": e.pos, "radius": 1.6 * (1.0 + st.area / 100.0), "delay": 0.0, "dur": 3.0, "tick": 0.4, "next": 0.2, "mult": 0.25, "el": "chaos", "hostile": false, "heal": 0.0, "src": p.id, "heart": ""})
+		if "stone" in hearts and not (e.boss or e.beast):
+			e.pos = slide(e.pos, (e.pos - p.pos).normalized() * 0.5, e.r)
+		if "storm" in hearts and p.proc.get("storm", 0.0) <= 0.0:
+			p.proc.storm = 1.0
+			add_fx({"kind": "beam", "a": e.pos + Vector2(-3, -3), "b": e.pos, "color": D.ELEMENT_COLORS.light, "t": 0.2, "max": 0.2})
+			zones.append({"pos": e.pos, "radius": 1.3, "delay": 0.1, "total": 0.1, "dur": 0.0, "blast": true, "flat": dmg * 1.5, "el": "light", "hostile": false, "src": p.id})
+		if "chain" in hearts and p.proc.get("chain", 0.0) <= 0.0:
+			p.proc.chain = 2.0
+			e.frozen = max(e.frozen, 0.3 if e.boss or e.beast else 1.2)
+		if "ash" in hearts:
+			e.burn = max(e.burn, dmg * 0.35 * dot); e.burn_t = 3.0
+		if "pyre" in hearts and e.hp <= 0 and e in enemies:
+			_burst_zone(e.pos, 2.0, e.max * 0.15, "fire", p.id)
 		if "serpent" in hearts:
 			e.venom += dmg * 0.2 * dot; e.venom_t = 4.0
 		if "coil" in hearts:
@@ -571,7 +599,7 @@ func _kill(e):
 	var lv = area.level
 	for p in players.values():
 		if e.xp > 0:
-			reward.emit(p.id, "xp", e.xp)
+			reward.emit(p.id, "xp", int(ceil(e.xp * xp_share(p.hero.level, lv))))
 			if e.boss:
 				for k in B.ESSENCE: reward.emit(p.id, "essence", [k, int(ceil((8 + lv) * BAL.ESSENCE))])
 				reward.emit(p.id, "part", [e.type, 1])
@@ -606,7 +634,9 @@ func _kill(e):
 	if "Stormbound" in e.mods:
 		for i in 12:
 			_enemy_shot(e.pos, Vector2.from_angle(TAU * i / 12.0), 5.0, e.dmg * 0.8, "light")
-	if e.beast: message.emit("%s is slain" % e.name, Color(1, 0.75, 0.4))
+	if e.beast:
+		message.emit("%s is slain" % e.name, Color(1, 0.75, 0.4))
+		later_strikes.clear()
 	if "Volatile" in e.mods:
 		zones.append({"pos": e.pos, "radius": 2.0, "delay": 1.1, "total": 1.1, "dur": 0.0, "blast": true, "dmg": e.dmg * 1.5, "el": "fire", "hostile": true})
 	if e.boss:
@@ -614,6 +644,7 @@ func _kill(e):
 		for o in enemies: o.hp = 0
 		enemies.clear()
 		shots.clear()
+		later_strikes.clear()
 		zones = zones.filter(func(z): return not z.hostile)
 		portal = e.pos
 		boss_killed.emit(area_id)
@@ -814,6 +845,11 @@ func _light(lamp, by):
 
 func update(dt):
 	tick_visuals(dt)
+	for l in later_strikes: l.t -= dt
+	for l in later_strikes.filter(func(x): return x.t <= 0.0):
+		var p = players.get(l.peer)
+		if p != null and not p.down: _hostile_blast(p.pos, l.radius, l.delay, l.dmg, l.el)
+	later_strikes = later_strikes.filter(func(x): return x.t > 0.0)
 	for l in later: l.t -= dt
 	for l in later.filter(func(x): return x.t <= 0.0):
 		if players.has(l.src): cast(players[l.src], l.slot, l.aim, true)
@@ -951,7 +987,7 @@ func _support(e, tp, dir):
 	if e.ai == "summoner" and enemies.filter(func(o): return o.xp <= 0 and not o.boss).size() < 6:
 		for i in 2:
 			var at = e.pos + Vector2.from_angle(randf() * TAU) * 1.2
-			var child = make_enemy("adder", at if not solid(at) else e.pos)
+			var child = make_enemy(D.MONSTERS[e.type].get("child", "adder"), at if not solid(at) else e.pos)
 			child.state = "chase"; child.xp = 0; child.hp *= 0.5; child.max = child.hp
 		add_fx({"kind": "ring", "pos": e.pos, "radius": 1.6, "color": e.color, "t": 0.4, "max": 0.4})
 		e.cd = 6.0
@@ -1102,6 +1138,38 @@ func boss_move(e, m, dir, at):
 				p.pos = slide(p.pos, to.normalized() * min(3.5, to.length() - 1.5), 0.3)
 				p.seq += 1
 			_hostile_blast(e.pos, 3.4, 1.0, e.dmg * 1.6, el)
+		"strike":  # lightning finds every player, three times over
+			for p in players.values():
+				if p.down: continue
+				for i in 3:
+					later_strikes.append({"t": i * 0.55, "peer": p.id, "dmg": e.dmg * 1.2, "el": el, "radius": 1.4, "delay": 0.7})
+		"stalk":  # a trail of eruptions that walks after you
+			for p in players.values():
+				if p.down: continue
+				for i in 9:
+					later_strikes.append({"t": i * 0.28, "peer": p.id, "dmg": e.dmg, "el": el, "radius": 1.0, "delay": 0.65})
+		"quake":  # rings spreading out from the boss
+			for ring in 4:
+				var n = 8 + ring * 5
+				for i in n:
+					_hostile_blast(e.pos + Vector2.from_angle(TAU * i / n + ring * 0.35) * (2.2 + ring * 2.0), 0.85, 0.8 + ring * 0.4, e.dmg * 1.2, el)
+		"spokes":
+			var turn = randf() * TAU
+			for wave_i in 2:
+				for a in 6:
+					for i in 7:
+						_hostile_blast(e.pos + Vector2.from_angle(turn + TAU * a / 6.0 + wave_i * TAU / 12.0) * (1.5 + i * 1.25), 0.65, 0.85 + wave_i * 0.75, e.dmg * 1.1, el)
+		"doom":  # the whole ground burns; stand in a green circle
+			var safe = []
+			for p in players.values():
+				if p.down: continue
+				for i in 20:
+					var spot = p.pos + Vector2.from_angle(randf() * TAU) * randf_range(2.5, 4.0)
+					if _fits(spot, 0.45):
+						safe.append(spot)
+						break
+			if safe.is_empty(): safe = [at]
+			zones.append({"pos": e.pos, "radius": 14.0, "delay": 2.2, "total": 2.2, "dur": 0.0, "blast": true, "doom": true, "safe": safe, "dmg": e.dmg * 2.0, "el": el, "hostile": true})
 		"wave":
 			zones.append({"pos": e.pos, "radius": 0.5, "delay": 0.7, "total": 0.7, "dur": 2.2, "wave": true, "gap": dir.angle() + randf_range(-1.6, 1.6), "dmg": e.dmg * 1.2, "el": el, "hostile": true, "done": []})
 
@@ -1140,6 +1208,13 @@ func _update_zones(dt):
 			z.delay -= dt
 			continue
 		var color = D.ELEMENT_COLORS[z.el]
+		if z.has("doom"):
+			for p in players.values():
+				if p.pos.distance_to(z.pos) < z.radius and not z.safe.any(func(q): return p.pos.distance_to(q) < SAFE_RADIUS): hurt(p, z.dmg, z.el)
+			add_fx({"kind": "ring", "pos": z.pos, "radius": 8.0, "color": color, "t": 0.5, "max": 0.5})
+			shake = 0.3
+			zones.erase(z)
+			continue
 		if z.has("blast"):
 			add_fx({"kind": "boom", "pos": z.pos, "radius": z.radius, "color": color, "t": 0.3, "max": 0.3})
 			if z.hostile:

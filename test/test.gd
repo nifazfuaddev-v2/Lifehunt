@@ -88,7 +88,7 @@ func _ready():
 # every Heart on every skill, every Awakening gift, every tree fruit
 func builds():
 	for cls in D.CLASSES:
-		g.new_character(cls, "", 0, true)
+		g.new_character(cls, "", 0, 24)
 		var h = g.hero
 		assert(h.sandbox and h.owned_hearts().size() == B.HEARTS.size(), "test hunter")
 		var fight = func(seconds):
@@ -227,6 +227,7 @@ func stage4():
 	for k in C.PARTS: h.parts[k] = 200
 	h.gold = 100000; h.bag = []
 	for boss_id in C.RELICS:
+		for k in C.PARTS: h.parts[k] = 200
 		h.parts[boss_id] = 1
 		assert(h.make_relic(boss_id), "relic " + boss_id)
 		assert(not h.make_relic(boss_id), "trophy is used up")
@@ -250,7 +251,7 @@ func stage4():
 	print("stage 4 ok")
 
 func stage5():
-	assert(D.BOSSES.size() == 24 and D.AREAS.size() == 24 and D.BEASTS.size() == 24)
+	assert(D.BOSSES.size() == 40 and D.AREAS.size() == 40 and D.BEASTS.size() == 40)
 	for act in D.ACTS:
 		assert(act.areas.size() == 8)
 	for id in D.AREAS:
@@ -265,7 +266,7 @@ func stage5():
 			if not n in open: open.append(n)
 	assert(open.size() == D.AREAS.size(), "all areas connect")
 	# each kind of monster does its thing
-	g.new_character("warden", "Five", 0, true)
+	g.new_character("warden", "Five", 0, 24)
 	for type in D.MONSTERS:
 		g.enter("sinkhole")
 		var w = g.world
@@ -281,30 +282,55 @@ func stage5():
 			if me.life < g.hero.st.life: hurt = true
 			if type == "mender" and i % 30 == 0:
 				for e in w.enemies: e.hp = e.max * 0.5
-		assert(hurt or type == "bloat" or type == "rotcap", type + " never hits")
+		assert(hurt or type in ["bloat", "rotcap", "ashling"], type + " never hits")
 		if type == "drummer": assert(w.enemies.size() > 3 and w.enemies.size() <= 12, "drummer summons " + str(w.enemies.size()))
-	g.menus.open_waypoint(2)
+	# doom: the green circle is safe, everywhere else burns; old bosses are all accounted for
+	assert(D.ACTS.size() == 5 and B.HEARTS.size() == 24)
+	for heart in B.HEARTS: assert(D.BOSSES.has(B.HEARTS[heart].boss), "heart boss " + heart)
+	g.enter("summit")
+	var w = g.world
+	var me = w.local
+	var boss = w.boss
+	w.enemies = [boss]
+	boss.state = "idle"
+	me.pos = boss.pos + Vector2(3, 3)
+	for safe in [true, false]:
+		w.zones.clear()
+		w.boss_move(boss, "doom", Vector2.RIGHT, me.pos)
+		var z = w.zones.back()
+		var home = me.pos
+		if safe: me.pos = z.safe[0]
+		else: z.safe = [me.pos + Vector2(6, 0)]
+		me.life = g.hero.st.life; me.dodge_t = 0.0; me.immune = {}
+		g.hero.st.evade = 0; g.hero.st.block = 0
+		for i in 80:
+			w._update_zones(0.033)
+		assert((me.life == g.hero.st.life) == safe, "doom safe=" + str(safe))
+		me.pos = home
+	assert(w.xp_share(30, 20) < 0.5, "xp above")
+	assert(w.xp_share(10, 20) == 2.0 and w.xp_share(20, 20) == 1.0, "xp share")
+	g.menus.open_waypoint(4)
 	g.record_kill("haveli")
 	assert("sinkhole" in g.hero.unlocked)
 	g.menus.close()
 	print("stage 5 ok")
 
 func screens5():
-	g.new_character("shade", "Rani", 0, true)
+	g.new_character("shade", "Rani", 0, 24)
 	g.menus.open_waypoint(); await shot("way5")
 	g.menus.open_hearts(); await shot("hearts5")
 	g.menus.open_smith("relic"); await shot("smith5")
 	g.menus.close()
 	# one picture of every act's monsters, and of every new boss
-	for scene in [["redroad", 0], ["works", 6], ["sinkhole", 6]]:
+	for scene in [["cloudfoot", 21], ["ashgate", 27]]:
 		g.enter(scene[0])
 		var w = g.world
 		var me = w.local
-		var types = D.MONSTERS.keys().slice(9 + scene[1], 15 + scene[1])
+		var types = D.MONSTERS.keys().slice(scene[1], scene[1] + 6)
 		w.enemies = w.enemies.filter(func(e): return e.boss)
 		for i in types.size(): w.make_enemy(types[i], me.pos + Vector2.from_angle(i * TAU / 6.0) * 3.0)
 		await shot("mobs_" + scene[0])
-	for id in D.AREAS.keys().slice(8):
+	for id in D.AREAS.keys().slice(24):
 		g.enter(id)
 		var w = g.world
 		var me = w.local
@@ -313,7 +339,7 @@ func screens5():
 		await shot("art_" + id)
 
 func screens4():
-	g.new_character("reaver", "Bhim", 0, true)
+	g.new_character("reaver", "Bhim", 0, 24)
 	g.menus.open_smith("relic"); await shot("smith_relic")
 	g.menus.open_smith("temper"); await shot("smith_temper")
 	g.menus.open_smith("imbue"); await shot("smith_imbue")
@@ -332,7 +358,7 @@ func screens4():
 	await shot("beast")
 
 func screens():
-	g.new_character("arcanist", "Mira", 0, true)
+	g.new_character("arcanist", "Mira", 0, 24)
 	for i in 3:
 		g.hero.grow(i, 0, 0); g.hero.grow(i, 1, 0)
 	g.hero.grow(0, 2, 1); g.hero.grow(2, 2, 0)
@@ -360,7 +386,7 @@ func balance():
 	for cls in D.CLASSES:
 		g.new_character(cls, "", 0)
 		var report = []
-		for id in D.AREAS:
+		for id in (D.AREAS.keys().slice(24) if "late" in OS.get_cmdline_user_args() else D.AREAS.keys()):
 			var want = D.AREAS[id].level
 			while g.hero.level < want: g.hero.gain_xp(g.hero.xp_needed() - g.hero.xp)
 			g.enter(id)

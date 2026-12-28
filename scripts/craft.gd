@@ -2,16 +2,17 @@ extends RefCounted
 # Crafting: monster parts, boss trophies and what the village smith makes of them.
 
 const PARTS = {
-	"hide": {"name": "Tough Hide", "color": Color(0.75, 0.5, 0.35), "from": "Mud Crabs, Mangrove Brutes, Scarecrows, Shellbacks"},
-	"fang": {"name": "Sharp Fang", "color": Color(0.95, 0.9, 0.8), "from": "Night Jackals, Marsh Toads, Kites, Dacoits, Adders"},
-	"marrow": {"name": "Old Marrow", "color": Color(0.8, 0.75, 0.5), "from": "Bone Archers, Bloated Dead, Tax Wraiths, Drummers, Rot Caps"},
-	"silk": {"name": "River Silk", "color": Color(0.45, 0.7, 0.95), "from": "Drowned Spirits, River Witches, Grave Ghosts, Menders"},
-	"glow": {"name": "Aleya Glass", "color": Color(1.0, 0.92, 0.35), "from": "Aleya Lights, Marked Beasts, Tree Haunts, Lamp Eels"},
+	"hide": {"name": "Tough Hide", "color": Color(0.75, 0.5, 0.35), "from": "Mud Crabs, Mangrove Brutes, Scarecrows, Shellbacks, Rams, Cairn Guards"},
+	"fang": {"name": "Sharp Fang", "color": Color(0.95, 0.9, 0.8), "from": "Night Jackals, Marsh Toads, Kites, Dacoits, Adders, Crows, Vultures"},
+	"marrow": {"name": "Old Marrow", "color": Color(0.8, 0.75, 0.5), "from": "Bone Archers, Bloated Dead, Tax Wraiths, Drummers, Rot Caps, Ash Ghouls, Scribes"},
+	"silk": {"name": "River Silk", "color": Color(0.45, 0.7, 0.95), "from": "Drowned Spirits, River Witches, Grave Ghosts, Menders, Mist Walkers, Monks"},
+	"glow": {"name": "Aleya Glass", "color": Color(1.0, 0.92, 0.35), "from": "Aleya Lights, Marked Beasts, Tree Haunts, Lamp Eels, Thunder Drummers, Pyre Keepers"},
 }
 
 const MONSTER_PART = {"wretch": "silk", "crab": "hide", "spitter": "fang", "hound": "fang", "bloat": "marrow",
 	"skeleton": "marrow", "brute": "hide", "acolyte": "silk", "wisp": "glow",
-	"mamdo": "silk", "kite": "fang", "dacoit": "fang", "scarecrow": "hide", "haunt": "glow", "taxman": "marrow", "adder": "fang", "eel": "glow", "shellback": "hide", "drummer": "marrow", "mender": "silk", "rotcap": "marrow"}
+	"mamdo": "silk", "kite": "fang", "dacoit": "fang", "scarecrow": "hide", "haunt": "glow", "taxman": "marrow", "adder": "fang", "eel": "glow", "shellback": "hide", "drummer": "marrow", "mender": "silk", "rotcap": "marrow",
+	"mist": "silk", "goat": "hide", "crow": "fang", "thunderer": "glow", "cairn": "hide", "hollow_monk": "silk", "ashling": "marrow", "keeper": "glow", "fetter": "hide", "vulture": "fang", "cinder": "silk", "scribe": "marrow"}
 
 # which affixes each part can put on an item
 const IMBUE = {
@@ -26,6 +27,7 @@ const TROPHIES = {
 	"gorm": "Fish-Eater's Jaw", "leech": "Petni's Tress", "magistrate": "Headless One's Collar", "glutton": "Khokkosh Tusk",
 	"osric": "Brahmadaitya's Thread", "thornmaw": "Sheora Heartwood", "vell": "Night Caller's Tongue", "maelor": "Rakkhosh Crown Shard",
 	"mamdo": "Grave Walker's Shroud", "gechho": "Hanging Wife's Braid", "overseer": "Overseer's Whip", "raghu": "Dacoit King's Sash", "moni": "Jokkho's Lock", "baghui": "Man-Tiger's Claw", "caller": "Echo Stone", "zamindar": "Landlord's Seal", "karkat": "Crab Mother's Claw", "moulder": "Witch's Spore Pouch", "kalnagini": "Night Serpent's Fang", "pearl": "Flawless Pearl", "hawker": "Merchant's Scales", "andha": "Ferryman's Coin", "mani": "Hood Jewel", "kaalnaag": "Thousandth Scale", 
+	"meghdanob": "Cloud Giant's Knuckle", "jatadhari": "Hermit's Matted Lock", "bajpakhi": "Thunder Hawk's Talon", "kupi": "Crone's Last Wick", "shila": "Living Stone", "toad": "Rain Caller's Throat", "kapalik": "Kapalik's Bowl", "jhor": "Eye of the Nor'wester", "warden_gate": "Warden's Gate Key", "chita": "Pyre Queen's Ember", "shakun": "Carrion Lord's Quill", "jora": "Twin Skull Bead", "lekhok": "Judge's Reed Pen", "shikol": "Unbroken Link", "mashan": "Ash of Mashan", "first": "The First Arrow", 
 }
 
 # one item made from each boss. "weapon" is made in your class's weapon type.
@@ -54,6 +56,22 @@ const RELICS = {
 	"andha": {"name": "Ferryman's Hood", "slot": "helm", "type": "helm", "stats": {"life": 120, "armor": 80, "less_taken": 8, "res_light": 35}, "parts": {"hide": 24, "glow": 16}, "gold": 1300},
 	"mani": {"name": "Jewel-Lit Focus", "slot": "focus", "type": "focus", "stats": {"inc_elem": 70, "mana": 80, "crit": 10, "speed": 10}, "parts": {"glow": 30, "silk": 16}, "gold": 1500},
 	"kaalnaag": {"name": "Scaleplate of Kaal", "slot": "body", "type": "body", "stats": {"life": 200, "less_taken": 10, "res_fire": 30, "res_cold": 30, "res_light": 30, "res_chaos": 30}, "parts": {"hide": 30, "fang": 20, "marrow": 20, "silk": 20, "glow": 20}, "gold": 2500},
+	"meghdanob": {"name": "Cloudfist Gauntlets", "slot": "gloves", "type": "gloves", "stats": {"add_dmg": 36, "inc_dmg": 30, "life": 90, "res_cold": 35}, "parts": {"silk": 20, "hide": 14}, "gold": 1600},
+	"jatadhari": {"name": "Matted-Lock Sash", "slot": "belt", "type": "belt", "stats": {"life": 180, "regen": 14, "less_taken": 6, "res_chaos": 35}, "parts": {"hide": 24, "silk": 14}, "gold": 1700},
+	"bajpakhi": {"name": "Talonstring Amulet", "slot": "amulet", "type": "amulet", "stats": {"crit": 14, "crit_multi": 50, "speed": 12, "res_light": 40}, "parts": {"fang": 28, "glow": 14}, "gold": 1800},
+	"kupi": {"name": "Ever-Lit Focus", "slot": "offhand", "type": "focus", "stats": {"inc_elem": 110, "mana": 140, "cdr": 12, "mregen": 8}, "parts": {"glow": 34, "silk": 20}, "gold": 2000},
+	"shila": {"name": "Cliffplate", "slot": "body", "type": "body", "stats": {"life": 240, "armor": 220, "block": 10, "less_taken": 8}, "parts": {"hide": 40, "marrow": 16}, "gold": 2200},
+	"toad": {"name": "Rainstep Boots", "slot": "boots", "type": "boots", "stats": {"move": 32, "life": 150, "evade": 10, "res_fire": 40}, "parts": {"silk": 34, "hide": 18}, "gold": 2300},
+	"kapalik": {"name": "Skullbowl Ring", "slot": "ring", "type": "ring", "stats": {"leech": 4, "inc_dmg": 70, "dot": 35, "life": 100}, "parts": {"marrow": 30, "fang": 20}, "gold": 2500},
+	"jhor": {"name": "Stormeye Diadem", "slot": "helm", "type": "helm", "stats": {"inc_elem": 90, "speed": 16, "mana": 120, "res_light": 40, "life": 100}, "parts": {"glow": 40, "silk": 30, "fang": 20}, "gold": 3000},
+	"warden_gate": {"name": "Gatewarden Bulwark", "slot": "offhand", "type": "shield", "stats": {"block": 25, "life": 200, "armor": 200, "less_taken": 8}, "parts": {"hide": 44, "marrow": 20}, "gold": 3000},
+	"chita": {"name": "Emberheart Amulet", "slot": "amulet", "type": "amulet", "stats": {"inc_elem": 100, "explode": 8, "res_fire": 40, "life": 120}, "parts": {"silk": 36, "glow": 24}, "gold": 3200},
+	"shakun": {"name": "Carrionfeather Cloak", "slot": "body", "type": "body", "stats": {"life": 200, "evade": 18, "move": 14, "res_chaos": 45}, "parts": {"fang": 40, "silk": 24}, "gold": 3400},
+	"jora": {"name": "Twinbead Ring", "slot": "ring", "type": "ring", "stats": {"proj_add": 1, "inc_dmg": 50, "inc_elem": 50, "cdr": 10}, "parts": {"marrow": 40, "glow": 20}, "gold": 3600},
+	"lekhok": {"name": "Reedpen Wraps", "slot": "gloves", "type": "gloves", "stats": {"crit": 16, "crit_multi": 60, "speed": 14, "add_dmg": 30}, "parts": {"marrow": 40, "silk": 26}, "gold": 3800},
+	"shikol": {"name": "Chainbound Girdle", "slot": "belt", "type": "belt", "stats": {"life": 260, "str": 50, "less_taken": 9, "inc_dmg": 40}, "parts": {"hide": 50, "fang": 26}, "gold": 4000},
+	"mashan": {"name": "Ashwalker Treads", "slot": "boots", "type": "boots", "stats": {"move": 35, "dodge_cdr": 20, "life": 180, "res_chaos": 40}, "parts": {"silk": 44, "glow": 30}, "gold": 4500},
+	"first": {"name": "Lifehunt", "slot": "weapon", "type": "", "stats": {"inc_dmg": 240, "speed": 20, "crit": 18, "crit_multi": 60, "leech": 4}, "parts": {"hide": 50, "fang": 50, "marrow": 50, "silk": 50, "glow": 50}, "gold": 8000},
 }
 
 static func part_name(id):

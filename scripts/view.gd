@@ -6,6 +6,8 @@ const Hero = preload("res://scripts/hero.gd")
 const TW = 36.0  # half tile width
 const TH = 18.0  # half tile height
 const Art = preload("res://scripts/art.gd")
+const Art2 = preload("res://scripts/art2.gd")
+const World = preload("res://scripts/world.gd")
 const WALL_H = 26.0
 
 var world = null
@@ -143,6 +145,14 @@ func _water(s, x, y):
 		if h < 3: draw_circle(s + Vector2(h * 5 - 6, TH), 2.0, Color(0.6, 0.35, 0.25, 0.3))
 		elif h == 7: _grass(s + Vector2(0, TH), Color(0.5, 0.4, 0.2, 0.4))
 		return
+	if scene == "hill":  # clouds drifting below
+		if h < 3:
+			var drift = sin(world.time * 0.4 + x * 0.7 + y) * 9.0
+			for i in 3: draw_circle(s + Vector2(drift + i * 11 - 11, TH + (i % 2) * 4), 8.0, Color(0.75, 0.8, 0.9, 0.09))
+		return
+	if scene == "ash":  # embers rising from the dark
+		if h < 3: draw_circle(s + Vector2(h * 7 - 7, TH - fposmod(world.time * 12 + x * 9, 26)), 1.6, Color(1.0, 0.5, 0.15, 0.7))
+		return
 	if scene == "cave" and h == 7:
 		draw_circle(s + Vector2(0, TH), 2.5 + sin(world.time * 2 + x), Color(0.4, 0.95, 0.8, 0.5))
 		return
@@ -201,6 +211,22 @@ func _draw_wall(t):
 		draw_colored_polygon(PackedVector2Array([bot, tip, r]), Color(c.darkened(0.25), alpha))
 		if h == 3: draw_circle(tip + Vector2(0, 10), 2.5, Color(0.4, 0.95, 0.8, alpha))
 		return
+	if scene == "hill":  # grey crags with green caps
+		var high = Vector2(0, -16 - (h % 5) * 6)
+		var peak = mid + high + Vector2((h % 7) * 3 - 9, -8)
+		draw_colored_polygon(PackedVector2Array([l, peak, bot]), Color(c, alpha))
+		draw_colored_polygon(PackedVector2Array([bot, peak, r]), Color(c.darkened(0.3), alpha))
+		draw_colored_polygon(PackedVector2Array([l, s, peak]), Color(c.lightened(0.1), alpha))
+		draw_colored_polygon(PackedVector2Array([s, r, peak]), Color(c.darkened(0.1), alpha))
+		if h < 6: draw_circle(peak + Vector2(0, 3), 6, Color(0.25, 0.42, 0.24, alpha))
+		return
+	if scene == "ash":  # charred posts and dead branches
+		draw_colored_polygon(PackedVector2Array([s, r, bot, l]), Color(c.lightened(0.05), alpha))
+		var top_ = mid + Vector2((h % 5) * 3 - 6, -WALL_H - (h % 4) * 7)
+		draw_line(mid, top_, Color(0.08, 0.06, 0.06, alpha), 7)
+		draw_line(mid.lerp(top_, 0.6), mid.lerp(top_, 0.6) + Vector2(13 if h % 2 == 0 else -13, -10), Color(0.08, 0.06, 0.06, alpha), 4)
+		if h % 4 == 0: draw_circle(mid.lerp(top_, 0.3), 3, Color(1.0, 0.45, 0.1, alpha * (0.5 + 0.4 * sin(world.time * 5 + h))))
+		return
 	if scene == "forest":  # tall sal trunks
 		var crown = mid + Vector2((h % 5) * 3 - 6, -WALL_H * 1.3 - (h % 4) * 6)
 		draw_line(mid, crown, Color(0.3, 0.2, 0.14, alpha), 7)
@@ -237,6 +263,14 @@ func _draw_zone(z):
 	if z.has("totem"): return
 	var c = D.ELEMENT_COLORS[z.el]
 	if z.hostile: c = c.lerp(Color(1, 0.1, 0.05), 0.55)
+	if z.has("doom"):  # everything but the green circles
+		var k = 1.0 - z.delay / z.total
+		draw_rect(Rect2(Vector2.ZERO, get_viewport_rect().size), Color(c, 0.08 + 0.17 * k))
+		for q in z.safe:
+			_disc(q, World.SAFE_RADIUS, Color(0.2, 1.0, 0.45, 0.45))
+			draw_polyline(_ellipse(q, World.SAFE_RADIUS), Color(0.6, 1.0, 0.7), 3.0)
+			draw_polyline(_ellipse(q, World.SAFE_RADIUS * (2.0 - k)), Color(0.6, 1.0, 0.7, 0.5), 2.0)
+		return
 	if z.has("wave"):
 		if z.delay > 0:
 			draw_polyline(_ellipse(z.pos, 1.5, 40, z.gap + 0.55, z.gap + TAU - 0.55), c, 3.0)
@@ -392,9 +426,10 @@ func _draw_enemy(e):
 	if e.beast:
 		draw_polyline(_ellipse(e.pos, e.r + 0.28 + 0.05 * sin(world.time * 6)), Color(0.95, 0.3, 0.55), 2.5)
 	if e.boss:
-		if not Art.boss(self, e, s, c, f): _draw_boss(e, s, c, f)
+		if not Art.boss(self, e, s, c, f) and not Art2.boss(self, e, s, c, f): _draw_boss(e, s, c, f)
 		return
 	Art.monster(self, e, s, c, f, k)
+	Art2.monster(self, e, s, c, f, k)
 	match e.type:
 		"wretch": _humanoid(s, k * 0.85, c, f, "", c.lightened(0.25), world.time * 9.0 + e.id if e.state == "chase" else 0.0)
 		"crab":
