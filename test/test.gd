@@ -7,15 +7,21 @@ const BAL = preload("res://scripts/balance.gd")
 var g
 
 func shot(name):
+	RenderingServer.render_loop_enabled = true  # off otherwise: nothing to look at, and much faster
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://%s.png" % name)
+	RenderingServer.render_loop_enabled = false
 
 func _ready():
 	g = preload("res://scripts/main.gd").new()
 	add_child(g)
 	g.set_process(false)
+	if "balance" in OS.get_cmdline_user_args():
+		balance()
+		get_tree().quit()
+		return
 	await shot("title")
 	g.menus.open_create(0); await shot("create")
 	var errors = 0
@@ -54,8 +60,10 @@ func _ready():
 		print(cls, " ok, unlocked ", g.hero.unlocked.size(), " bag ", g.hero.bag.size())
 	builds()
 	stage4()
+	stage5()
 	await screens()
 	await screens4()
+	await screens5()
 	g.enter("saltshore")
 	var w2 = g.world
 	w2.local.pos = w2.enemies[0].pos + Vector2(2, 2)
@@ -73,7 +81,6 @@ func _ready():
 	for i in 3000: Hero.roll_item(1 + i % 20, 1.0).duplicate()
 	g.hero.save()
 	var h2 = Hero.new(); assert(h2.load_slot(0)); assert(h2.level == g.hero.level and h2.gear.size() == g.hero.gear.size())
-	balance()
 	DirAccess.remove_absolute(Hero.path(0))
 	print("DONE")
 	get_tree().quit()
@@ -83,7 +90,7 @@ func builds():
 	for cls in D.CLASSES:
 		g.new_character(cls, "", 0, true)
 		var h = g.hero
-		assert(h.sandbox and h.owned_hearts().size() == 8, "test hunter")
+		assert(h.sandbox and h.owned_hearts().size() == B.HEARTS.size(), "test hunter")
 		var fight = func(seconds):
 			var w = g.world
 			var me = w.local
@@ -99,7 +106,7 @@ func builds():
 			for skill in 4:
 				h.hearts = {}
 				h.set_heart(skill, heart_ids[i])
-				h.set_heart(skill, heart_ids[(i + 1) % 8])
+				h.set_heart(skill, heart_ids[(i + 1) % heart_ids.size()])
 				assert(h.hearts_in(skill).size() == 2, "two sockets")
 				g.enter("saltshore")
 				for k in g.world.enemies.duplicate(): g.world.enemies.erase(k)
@@ -178,7 +185,9 @@ func stage4():
 		var parts_before = g.hero.parts.duplicate()
 		beast.hp = 1
 		w.damage_enemy(me, beast, 100.0, "phys")
-		assert(g.hero.parts.get(C.MONSTER_PART[D.BEASTS[id].type], 0) >= parts_before.get(C.MONSTER_PART[D.BEASTS[id].type], 0) + 6, "beast parts")
+		var got = g.hero.parts.get(C.MONSTER_PART[D.BEASTS[id].type], 0) - parts_before.get(C.MONSTER_PART[D.BEASTS[id].type], 0)
+		if got < 6: print("BEAST ", id, " got ", got, " hp ", beast.hp, " listed ", beast in w.enemies, " down ", me.down, " local ", me == g.world.local, " ", g.hero.parts)
+		assert(got >= 6, "beast parts")
 	# stagger
 	g.enter("saltshore")
 	var w = g.world
@@ -225,6 +234,7 @@ func stage4():
 	var before = h.st.duplicate()
 	for i in BAL.TEMPER_MAX: assert(h.temper("weapon"), "temper")
 	assert(not h.temper("weapon") and h.st.max > before.max, "temper cap and damage")
+	for k in C.PARTS: h.parts[k] = 200  # the relics above used a lot
 	for part in C.IMBUE:
 		for key in C.IMBUE[part]:
 			assert(h.imbue("body", part, key), "imbue " + key)
@@ -236,7 +246,71 @@ func stage4():
 	var d = h.to_dict(); d.erase("parts"); d.killed = ["saltshore", "keep"]
 	var up = Hero.new(); up.from_dict(d)
 	assert(up.parts.gorm == 1 and up.parts.maelor == 1, "old trophies")
+	assert("redroad" in up.unlocked, "Act 2 opens for old saves")
 	print("stage 4 ok")
+
+func stage5():
+	assert(D.BOSSES.size() == 24 and D.AREAS.size() == 24 and D.BEASTS.size() == 24)
+	for act in D.ACTS:
+		assert(act.areas.size() == 8)
+	for id in D.AREAS:
+		var a = D.AREAS[id]
+		assert(C.TROPHIES.has(a.boss) and C.RELICS.has(a.boss), "trophy " + a.boss)
+		for k in C.RELICS[a.boss].stats: assert(Hero.stat_text(k, 5) != "", "no text for " + k)
+		for t in a.monsters: assert(C.MONSTER_PART.has(t) and B.MONSTER_ESSENCE.has(t), "monster " + t)
+		# every area is reachable from the first
+	var open = ["saltshore"]
+	for id in open:
+		for n in D.AREAS[id].next:
+			if not n in open: open.append(n)
+	assert(open.size() == D.AREAS.size(), "all areas connect")
+	# each kind of monster does its thing
+	g.new_character("warden", "Five", 0, true)
+	for type in D.MONSTERS:
+		g.enter("sinkhole")
+		var w = g.world
+		var me = w.local
+		w.enemies.clear(); w.props = []
+		for i in 3:
+			var e = w.make_enemy(type, me.pos + Vector2.from_angle(i * 2.0) * 2.8)
+			e.state = "chase"
+		var hurt = false
+		for i in 300:
+			me.life = g.hero.st.life
+			w.update(0.033)
+			if me.life < g.hero.st.life: hurt = true
+			if type == "mender" and i % 30 == 0:
+				for e in w.enemies: e.hp = e.max * 0.5
+		assert(hurt or type == "bloat" or type == "rotcap", type + " never hits")
+		if type == "drummer": assert(w.enemies.size() > 3 and w.enemies.size() <= 12, "drummer summons " + str(w.enemies.size()))
+	g.menus.open_waypoint(2)
+	g.record_kill("haveli")
+	assert("sinkhole" in g.hero.unlocked)
+	g.menus.close()
+	print("stage 5 ok")
+
+func screens5():
+	g.new_character("shade", "Rani", 0, true)
+	g.menus.open_waypoint(); await shot("way5")
+	g.menus.open_hearts(); await shot("hearts5")
+	g.menus.open_smith("relic"); await shot("smith5")
+	g.menus.close()
+	# one picture of every act's monsters, and of every new boss
+	for scene in [["redroad", 0], ["works", 6], ["sinkhole", 6]]:
+		g.enter(scene[0])
+		var w = g.world
+		var me = w.local
+		var types = D.MONSTERS.keys().slice(9 + scene[1], 15 + scene[1])
+		w.enemies = w.enemies.filter(func(e): return e.boss)
+		for i in types.size(): w.make_enemy(types[i], me.pos + Vector2.from_angle(i * TAU / 6.0) * 3.0)
+		await shot("mobs_" + scene[0])
+	for id in D.AREAS.keys().slice(8):
+		g.enter(id)
+		var w = g.world
+		var me = w.local
+		me.pos = w.boss.pos + Vector2(3.0, 3.0)
+		w.enemies = [w.boss]
+		await shot("art_" + id)
 
 func screens4():
 	g.new_character("reaver", "Bhim", 0, true)
@@ -286,7 +360,7 @@ func balance():
 	for cls in D.CLASSES:
 		g.new_character(cls, "", 0)
 		var report = []
-		for id in D.ACTS[0].areas:
+		for id in D.AREAS:
 			var want = D.AREAS[id].level
 			while g.hero.level < want: g.hero.gain_xp(g.hero.xp_needed() - g.hero.xp)
 			g.enter(id)

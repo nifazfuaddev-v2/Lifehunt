@@ -5,6 +5,7 @@ const D = preload("res://scripts/data.gd")
 const Hero = preload("res://scripts/hero.gd")
 const TW = 36.0  # half tile width
 const TH = 18.0  # half tile height
+const Art = preload("res://scripts/art.gd")
 const WALL_H = 26.0
 
 var world = null
@@ -137,6 +138,14 @@ func _grass(p, c):
 
 func _water(s, x, y):
 	var h = (x * 31 + y * 57) % 23
+	var scene = world.area.get("scene", "")
+	if scene in ["forest", "brick"]:  # dry ground: pebbles and tufts
+		if h < 3: draw_circle(s + Vector2(h * 5 - 6, TH), 2.0, Color(0.6, 0.35, 0.25, 0.3))
+		elif h == 7: _grass(s + Vector2(0, TH), Color(0.5, 0.4, 0.2, 0.4))
+		return
+	if scene == "cave" and h == 7:
+		draw_circle(s + Vector2(0, TH), 2.5 + sin(world.time * 2 + x), Color(0.4, 0.95, 0.8, 0.5))
+		return
 	if h < 3:
 		var w = sin(world.time * 1.3 + x + y) * 6.0
 		draw_line(s + Vector2(-10 + w, TH), s + Vector2(10 + w, TH), Color(0.35, 0.6, 0.68, 0.22), 2.0)
@@ -175,6 +184,30 @@ func _draw_wall(t):
 	var l = s + Vector2(-TW, TH); var bot = s + Vector2(0, TH * 2); var r = s + Vector2(TW, TH)
 	var mud = Color(0.2, 0.15, 0.11)
 	var up = Vector2(0, -9)
+	var scene = world.area.get("scene", "")
+	if scene == "brick":  # broken walls of old estates
+		var tall = Vector2(0, -20 - (h % 4) * 7)
+		draw_colored_polygon(PackedVector2Array([l + tall, bot + tall, bot, l]), Color(c, alpha))
+		draw_colored_polygon(PackedVector2Array([bot + tall, r + tall, r, bot]), Color(c.darkened(0.3), alpha))
+		draw_colored_polygon(PackedVector2Array([s + tall, r + tall, bot + tall, l + tall]), Color(c.lightened(0.15), alpha))
+		for i in range(1, 4):
+			var step = tall * (i / 4.0)
+			draw_polyline(PackedVector2Array([l + step, bot + step, r + step]), Color(0, 0, 0, 0.3 * alpha), 1.0)
+		return
+	if scene == "cave":  # wet stone teeth
+		draw_colored_polygon(PackedVector2Array([s, r, bot, l]), Color(c.darkened(0.2), alpha))
+		var tip = mid + Vector2((h % 5) * 3 - 6, -WALL_H - (h % 5) * 8)
+		draw_colored_polygon(PackedVector2Array([l, tip, bot]), Color(c.lightened(0.08), alpha))
+		draw_colored_polygon(PackedVector2Array([bot, tip, r]), Color(c.darkened(0.25), alpha))
+		if h == 3: draw_circle(tip + Vector2(0, 10), 2.5, Color(0.4, 0.95, 0.8, alpha))
+		return
+	if scene == "forest":  # tall sal trunks
+		var crown = mid + Vector2((h % 5) * 3 - 6, -WALL_H * 1.3 - (h % 4) * 6)
+		draw_line(mid, crown, Color(0.3, 0.2, 0.14, alpha), 7)
+		draw_circle(crown + Vector2(-9, 4), 13, Color(c.darkened(0.1), alpha))
+		draw_circle(crown + Vector2(9, 2), 14, Color(c, alpha))
+		draw_circle(crown + Vector2(0, -8), 12, Color(c.lightened(0.12), alpha))
+		return
 	draw_colored_polygon(PackedVector2Array([l + up, bot + up, bot, l]), Color(mud, alpha))
 	draw_colored_polygon(PackedVector2Array([bot + up, r + up, r, bot]), Color(mud.darkened(0.3), alpha))
 	draw_colored_polygon(PackedVector2Array([s + up, r + up, bot + up, l + up]), Color(c.darkened(0.3), alpha))
@@ -359,8 +392,9 @@ func _draw_enemy(e):
 	if e.beast:
 		draw_polyline(_ellipse(e.pos, e.r + 0.28 + 0.05 * sin(world.time * 6)), Color(0.95, 0.3, 0.55), 2.5)
 	if e.boss:
-		_draw_boss(e, s, c, f)
+		if not Art.boss(self, e, s, c, f): _draw_boss(e, s, c, f)
 		return
+	Art.monster(self, e, s, c, f, k)
 	match e.type:
 		"wretch": _humanoid(s, k * 0.85, c, f, "", c.lightened(0.25), world.time * 9.0 + e.id if e.state == "chase" else 0.0)
 		"crab":

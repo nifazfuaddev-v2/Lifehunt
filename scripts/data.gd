@@ -135,7 +135,8 @@ const UNIQUES = [
 	{"name": "Eye of Nishi", "slot": "amulet", "type": "amulet", "stats": {"inc_elem": 40, "int": 20, "mregen": 6}, "flavor": "It does not blink."},
 ]
 
-# ai: melee, ranged, charger, bomber, brute
+# ai: melee, ranged, charger, bomber, brute, leaper (jumps onto you), caster (marks the ground),
+#     summoner (calls adders), healer (mends the others)
 const MONSTERS = {
 	"wretch": {"name": "Drowned Spirit", "ai": "melee", "hp": 22, "dmg": 6, "speed": 2.8, "r": 0.35, "color": Color(0.35, 0.55, 0.5), "el": "phys"},
 	"crab": {"name": "Mud Crab", "ai": "melee", "hp": 34, "dmg": 8, "speed": 2.2, "r": 0.45, "color": Color(0.7, 0.35, 0.3), "el": "phys"},
@@ -146,6 +147,18 @@ const MONSTERS = {
 	"brute": {"name": "Mangrove Brute", "ai": "brute", "hp": 80, "dmg": 16, "speed": 1.9, "r": 0.6, "color": Color(0.3, 0.45, 0.2), "el": "phys"},
 	"acolyte": {"name": "River Witch", "ai": "ranged", "hp": 24, "dmg": 9, "speed": 2.3, "r": 0.35, "color": Color(0.25, 0.4, 0.75), "el": "cold"},
 	"wisp": {"name": "Aleya Light", "ai": "ranged", "hp": 15, "dmg": 8, "speed": 3.0, "r": 0.28, "color": Color(0.95, 0.9, 0.4), "el": "light"},
+	"mamdo": {"name": "Grave Ghost", "ai": "melee", "hp": 30, "dmg": 8, "speed": 2.9, "r": 0.36, "color": Color(0.75, 0.78, 0.7), "el": "phys"},
+	"kite": {"name": "Carrion Kite", "ai": "leaper", "hp": 24, "dmg": 10, "speed": 3.0, "r": 0.34, "color": Color(0.45, 0.25, 0.15), "el": "phys"},
+	"dacoit": {"name": "Dacoit Shade", "ai": "charger", "hp": 36, "dmg": 11, "speed": 3.0, "r": 0.4, "color": Color(0.25, 0.22, 0.35), "el": "phys"},
+	"scarecrow": {"name": "Indigo Scarecrow", "ai": "brute", "hp": 100, "dmg": 17, "speed": 1.9, "r": 0.6, "color": Color(0.25, 0.3, 0.7), "el": "phys"},
+	"haunt": {"name": "Tree Haunt", "ai": "caster", "hp": 28, "dmg": 10, "speed": 2.0, "r": 0.38, "color": Color(0.4, 0.55, 0.25), "el": "chaos"},
+	"taxman": {"name": "Tax Wraith", "ai": "ranged", "hp": 26, "dmg": 9, "speed": 2.3, "r": 0.35, "color": Color(0.8, 0.65, 0.25), "el": "light"},
+	"adder": {"name": "Coil Adder", "ai": "leaper", "hp": 30, "dmg": 11, "speed": 3.2, "r": 0.36, "color": Color(0.2, 0.65, 0.45), "el": "chaos"},
+	"eel": {"name": "Lamp Eel", "ai": "ranged", "hp": 28, "dmg": 10, "speed": 2.5, "r": 0.33, "color": Color(0.4, 0.9, 0.95), "el": "light"},
+	"shellback": {"name": "Shellback", "ai": "brute", "hp": 130, "dmg": 18, "speed": 1.7, "r": 0.65, "color": Color(0.5, 0.35, 0.5), "el": "phys"},
+	"drummer": {"name": "Bone Drummer", "ai": "summoner", "hp": 45, "dmg": 9, "speed": 2.0, "r": 0.42, "color": Color(0.85, 0.75, 0.6), "el": "phys"},
+	"mender": {"name": "Pearl Mender", "ai": "healer", "hp": 34, "dmg": 8, "speed": 2.3, "r": 0.36, "color": Color(0.95, 0.7, 0.85), "el": "cold"},
+	"rotcap": {"name": "Rot Cap", "ai": "bomber", "hp": 30, "dmg": 20, "speed": 2.3, "r": 0.48, "color": Color(0.6, 0.3, 0.65), "el": "chaos"},
 }
 
 # Boss moves (see world.gd boss_move()):
@@ -154,6 +167,10 @@ const MONSTERS = {
 #  fan    - aimed spread of shots                    pools  - lingering hazard patches
 #  summon - calls monsters                           blink  - teleports next to you
 #  lines  - rows of eruptions                        wave   - expanding ring with one safe gap
+#  rain   - many small circles                       cross  - eruptions in a plus, then an x
+#  sweep  - turning arms of eruptions                orbs   - slow shots that follow you
+#  cage   - ring around you, then the middle         wall   - a line of shots with one gap
+#  pull   - drags you in, then strikes around itself
 const BOSSES = {
 	"gorm": {"name": "Mechho Bhoot, the Fish-Eater", "hp": 1400, "dmg": 16, "speed": 2.2, "r": 0.85, "color": Color(0.5, 0.4, 0.3), "el": "phys", "moves": ["slam", "charge"], "enrage": ["ring"], "final": "rain", "minion": "crab"},
 	"leech": {"name": "The Petni of the Reeds", "hp": 2600, "dmg": 17, "speed": 1.7, "r": 1.0, "color": Color(0.45, 0.15, 0.3), "el": "chaos", "moves": ["pools", "fan", "summon"], "enrage": ["ring"], "final": "cross", "minion": "spitter"},
@@ -163,6 +180,22 @@ const BOSSES = {
 	"thornmaw": {"name": "Shakchunni of the Sheora Tree", "hp": 9500, "dmg": 24, "speed": 2.0, "r": 1.1, "color": Color(0.2, 0.4, 0.15), "el": "phys", "moves": ["lines", "fan", "charge"], "enrage": ["pools", "spiral"], "final": "cross", "minion": "brute"},
 	"vell": {"name": "Nishi, the Night Caller", "hp": 12000, "dmg": 25, "speed": 2.3, "r": 0.7, "color": Color(0.5, 0.75, 0.85), "el": "cold", "moves": ["wave", "ring", "blink"], "enrage": ["spiral", "slam"], "final": "cross", "minion": "acolyte"},
 	"maelor": {"name": "Nikumbha, the Rakkhosh King", "hp": 24000, "dmg": 28, "speed": 2.4, "r": 1.1, "color": Color(0.1, 0.35, 0.55), "el": "cold", "moves": ["slam", "charge", "wave", "fan"], "enrage": ["spiral", "lines", "summon"], "final": "rain", "minion": "acolyte"},
+	"mamdo": {"name": "Mamdo, the Grave Walker", "hp": 22000, "dmg": 24, "speed": 2.4, "r": 0.85, "color": Color(0.7, 0.75, 0.65), "el": "phys", "moves": ["slam", "cage"], "enrage": ["orbs"], "final": "rain", "minion": "mamdo"},
+	"gechho": {"name": "Gechho Petni, the Hanging Wife", "hp": 26000, "dmg": 25, "speed": 2.2, "r": 0.9, "color": Color(0.45, 0.6, 0.35), "el": "chaos", "moves": ["pools", "orbs", "fan"], "enrage": ["cage"], "final": "lines", "minion": "haunt"},
+	"overseer": {"name": "Neelkar, the Indigo Overseer", "hp": 34000, "dmg": 27, "speed": 2.3, "r": 0.95, "color": Color(0.2, 0.25, 0.65), "el": "phys", "moves": ["wall", "slam", "charge"], "enrage": ["sweep"], "final": "cross", "minion": "scarecrow"},
+	"raghu": {"name": "Raghu, the Dacoit King", "hp": 34000, "dmg": 28, "speed": 2.7, "r": 0.8, "color": Color(0.55, 0.2, 0.2), "el": "fire", "moves": ["charge", "fan", "blink"], "enrage": ["rain"], "final": "sweep", "minion": "dacoit"},
+	"moni": {"name": "The Jokkho of the Seven Jars", "hp": 42000, "dmg": 28, "speed": 2.0, "r": 1.1, "color": Color(0.85, 0.65, 0.2), "el": "light", "moves": ["ring", "pull", "pools"], "enrage": ["wall"], "final": "sweep", "minion": "taxman"},
+	"baghui": {"name": "Baghui, the Man-Tiger", "hp": 52000, "dmg": 30, "speed": 2.9, "r": 1.0, "color": Color(0.9, 0.55, 0.15), "el": "phys", "moves": ["charge", "slam", "cage"], "enrage": ["pull"], "final": "cross", "minion": "dacoit"},
+	"caller": {"name": "The Thousand Voices", "hp": 58000, "dmg": 30, "speed": 2.0, "r": 0.9, "color": Color(0.55, 0.75, 0.75), "el": "cold", "moves": ["orbs", "ring", "pull"], "enrage": ["spiral"], "final": "cage", "minion": "mamdo"},
+	"zamindar": {"name": "Raktochosha, the Blood Landlord", "hp": 90000, "dmg": 33, "speed": 2.4, "r": 1.05, "color": Color(0.6, 0.08, 0.1), "el": "chaos", "moves": ["sweep", "fan", "pull", "slam"], "enrage": ["orbs", "cage", "summon"], "final": "rain", "minion": "taxman"},
+	"karkat": {"name": "Karkata, the Crab Mother", "hp": 75000, "dmg": 34, "speed": 2.0, "r": 1.25, "color": Color(0.75, 0.3, 0.35), "el": "phys", "moves": ["charge", "slam", "summon"], "enrage": ["wall"], "final": "cross", "minion": "adder"},
+	"moulder": {"name": "The Moulder Witch", "hp": 85000, "dmg": 34, "speed": 2.1, "r": 0.95, "color": Color(0.5, 0.65, 0.3), "el": "chaos", "moves": ["pools", "orbs", "summon"], "enrage": ["cage"], "final": "sweep", "minion": "rotcap"},
+	"kalnagini": {"name": "Kalnagini, the Night Serpent", "hp": 100000, "dmg": 35, "speed": 2.6, "r": 0.95, "color": Color(0.1, 0.5, 0.4), "el": "chaos", "moves": ["lines", "fan", "blink"], "enrage": ["sweep", "spiral"], "final": "rain", "minion": "adder"},
+	"pearl": {"name": "Shukti, the Pearl Mother", "hp": 100000, "dmg": 34, "speed": 1.8, "r": 1.2, "color": Color(0.95, 0.85, 0.9), "el": "cold", "moves": ["ring", "orbs", "wall"], "enrage": ["spiral"], "final": "cage", "minion": "mender"},
+	"hawker": {"name": "The Marrow Merchant", "hp": 120000, "dmg": 36, "speed": 2.3, "r": 0.9, "color": Color(0.85, 0.8, 0.65), "el": "phys", "moves": ["wall", "summon", "cage"], "enrage": ["sweep"], "final": "orbs", "minion": "drummer"},
+	"andha": {"name": "Andha, the Blind Ferryman", "hp": 140000, "dmg": 38, "speed": 2.2, "r": 0.9, "color": Color(0.3, 0.35, 0.5), "el": "cold", "moves": ["pull", "wave", "sweep"], "enrage": ["orbs"], "final": "lines", "minion": "eel"},
+	"mani": {"name": "Manidhar, the Jewel-Hooded", "hp": 165000, "dmg": 39, "speed": 2.3, "r": 1.15, "color": Color(0.3, 0.8, 0.55), "el": "light", "moves": ["spiral", "lines", "charge"], "enrage": ["cage", "sweep"], "final": "wall", "minion": "eel"},
+	"kaalnaag": {"name": "Kaal-Naag, of a Thousand Coils", "hp": 260000, "dmg": 42, "speed": 2.3, "r": 1.35, "color": Color(0.12, 0.3, 0.45), "el": "chaos", "moves": ["sweep", "wall", "slam", "pull"], "enrage": ["spiral", "cage", "orbs", "summon"], "final": "rain", "minion": "adder"},
 }
 
 # A named elite somewhere in each area, with moves borrowed from the bosses.
@@ -176,11 +209,29 @@ const BEASTS = {
 	"thornwood": {"name": "Rootback", "type": "brute", "moves": ["lines", "slam"]},
 	"chapel": {"name": "Mother Murk", "type": "acolyte", "moves": ["ring", "blink", "pools"]},
 	"keep": {"name": "The Royal Lantern", "type": "wisp", "moves": ["cross", "rain", "wave"]},
+	"redroad": {"name": "Red Mane", "type": "dacoit", "moves": ["charge", "fan"]},
+	"indigo": {"name": "The Straw Widow", "type": "scarecrow", "moves": ["slam", "cage"]},
+	"works": {"name": "Vat Keeper", "type": "taxman", "moves": ["pools", "ring"]},
+	"hollow": {"name": "Stilt-Walker Bishu", "type": "dacoit", "moves": ["charge", "lines"]},
+	"court": {"name": "Counting Ghost", "type": "taxman", "moves": ["ring", "cage"]},
+	"shal": {"name": "Old Stripe", "type": "dacoit", "moves": ["charge", "sweep"]},
+	"well": {"name": "Echo of the Well", "type": "haunt", "moves": ["orbs", "ring"]},
+	"haveli": {"name": "The Steward", "type": "scarecrow", "moves": ["pull", "wall"]},
+	"sinkhole": {"name": "Snapjaw", "type": "shellback", "moves": ["slam", "ring"]},
+	"roots": {"name": "Grandfather Cap", "type": "rotcap", "moves": ["pools", "cage"]},
+	"steps": {"name": "Hood-Warden", "type": "adder", "moves": ["fan", "lines"]},
+	"grotto": {"name": "Grit", "type": "shellback", "moves": ["ring", "charge"]},
+	"market": {"name": "Head Drummer", "type": "drummer", "moves": ["slam", "wall"]},
+	"ferry": {"name": "Lantern Coil", "type": "eel", "moves": ["orbs", "cross"]},
+	"sanctum": {"name": "The Twice-Shed", "type": "adder", "moves": ["cross", "pull"]},
+	"throne": {"name": "Throne Guard", "type": "shellback", "moves": ["sweep", "slam"]},
 }
 
 # Areas of each act. "next" areas unlock when this area's boss dies.
 const ACTS = [
 	{"name": "Act 1: The Tide Country", "areas": ["saltshore", "reedmire", "gallows", "cellar", "barrows", "thornwood", "chapel", "keep"]},
+	{"name": "Act 2: The Red Soil", "areas": ["redroad", "indigo", "works", "hollow", "court", "shal", "well", "haveli"]},
+	{"name": "Act 3: The Under-River", "areas": ["sinkhole", "roots", "steps", "grotto", "market", "ferry", "sanctum", "throne"]},
 ]
 
 const AREAS = {
@@ -191,5 +242,21 @@ const AREAS = {
 	"barrows": {"name": "Old Banyan Grove", "level": 7, "floor": Color(0.32, 0.31, 0.3), "wall": Color(0.2, 0.19, 0.22), "monsters": ["skeleton", "wretch", "bloat"], "boss": "osric", "rooms": 9, "next": ["thornwood"]},
 	"thornwood": {"name": "Mangrove Deep", "level": 9, "floor": Color(0.22, 0.3, 0.17), "wall": Color(0.12, 0.2, 0.1), "monsters": ["brute", "hound", "spitter", "wisp"], "boss": "thornmaw", "rooms": 9, "next": ["chapel"]},
 	"chapel": {"name": "Drowned Temple Town", "level": 11, "floor": Color(0.3, 0.36, 0.44), "wall": Color(0.17, 0.2, 0.3), "monsters": ["acolyte", "skeleton", "wisp", "wretch"], "boss": "vell", "rooms": 9, "next": ["keep"]},
-	"keep": {"name": "Palace of the Rakkhosh", "level": 13, "floor": Color(0.2, 0.3, 0.38), "wall": Color(0.1, 0.16, 0.24), "monsters": ["acolyte", "brute", "wisp", "skeleton", "bloat"], "boss": "maelor", "rooms": 10, "next": []},
+	"keep": {"name": "Palace of the Rakkhosh", "level": 13, "floor": Color(0.2, 0.3, 0.38), "wall": Color(0.1, 0.16, 0.24), "monsters": ["acolyte", "brute", "wisp", "skeleton", "bloat"], "boss": "maelor", "rooms": 10, "next": ["redroad"]},
+	"redroad": {"name": "Red Clay Road", "level": 15, "floor": Color(0.55, 0.27, 0.18), "wall": Color(0.28, 0.34, 0.16), "monsters": ["mamdo", "kite", "dacoit"], "boss": "mamdo", "rooms": 8, "next": ["indigo"], "scene": "forest"},
+	"indigo": {"name": "Indigo Fields", "level": 16, "floor": Color(0.42, 0.3, 0.2), "wall": Color(0.16, 0.18, 0.42), "monsters": ["scarecrow", "kite", "mamdo"], "boss": "gechho", "rooms": 8, "next": ["works"], "scene": "forest"},
+	"works": {"name": "Ruined Indigo Works", "level": 18, "floor": Color(0.36, 0.34, 0.36), "wall": Color(0.3, 0.2, 0.35), "monsters": ["scarecrow", "taxman", "dacoit"], "boss": "overseer", "rooms": 9, "next": ["court", "hollow"], "scene": "brick"},
+	"hollow": {"name": "Dacoit's Hollow (optional)", "level": 19, "floor": Color(0.3, 0.24, 0.2), "wall": Color(0.18, 0.3, 0.14), "monsters": ["dacoit", "kite", "haunt"], "boss": "raghu", "rooms": 7, "next": [], "scene": "forest"},
+	"court": {"name": "Weeping Courtyard", "level": 19, "floor": Color(0.5, 0.44, 0.34), "wall": Color(0.45, 0.22, 0.16), "monsters": ["taxman", "mamdo", "haunt"], "boss": "moni", "rooms": 9, "next": ["shal"], "scene": "brick"},
+	"shal": {"name": "Shal Forest", "level": 21, "floor": Color(0.33, 0.28, 0.16), "wall": Color(0.14, 0.3, 0.14), "monsters": ["kite", "haunt", "dacoit", "scarecrow"], "boss": "baghui", "rooms": 9, "next": ["well"], "scene": "forest"},
+	"well": {"name": "Well of Voices", "level": 22, "floor": Color(0.28, 0.3, 0.3), "wall": Color(0.2, 0.22, 0.26), "monsters": ["haunt", "mamdo", "taxman"], "boss": "caller", "rooms": 9, "next": ["haveli"], "scene": "brick"},
+	"haveli": {"name": "The Blood Haveli", "level": 24, "floor": Color(0.34, 0.16, 0.18), "wall": Color(0.38, 0.14, 0.12), "monsters": ["taxman", "scarecrow", "mamdo", "haunt", "kite"], "boss": "zamindar", "rooms": 10, "next": ["sinkhole"], "scene": "brick"},
+	"sinkhole": {"name": "The Sinkhole", "level": 26, "floor": Color(0.24, 0.3, 0.32), "wall": Color(0.16, 0.2, 0.26), "monsters": ["adder", "eel", "rotcap"], "boss": "karkat", "rooms": 8, "next": ["roots"], "scene": "cave"},
+	"roots": {"name": "Root Caverns", "level": 27, "floor": Color(0.3, 0.25, 0.22), "wall": Color(0.24, 0.18, 0.14), "monsters": ["adder", "drummer", "rotcap"], "boss": "moulder", "rooms": 9, "next": ["steps"], "scene": "cave"},
+	"steps": {"name": "Serpent Steps", "level": 29, "floor": Color(0.32, 0.36, 0.3), "wall": Color(0.18, 0.3, 0.24), "monsters": ["adder", "eel", "shellback", "mender"], "boss": "kalnagini", "rooms": 9, "next": ["market", "grotto"], "scene": "cave"},
+	"grotto": {"name": "Pearl Grotto (optional)", "level": 30, "floor": Color(0.4, 0.42, 0.5), "wall": Color(0.3, 0.34, 0.5), "monsters": ["mender", "eel", "shellback"], "boss": "pearl", "rooms": 7, "next": [], "scene": "cave"},
+	"market": {"name": "The Bone Market", "level": 30, "floor": Color(0.38, 0.34, 0.28), "wall": Color(0.32, 0.26, 0.2), "monsters": ["drummer", "mender", "rotcap", "adder"], "boss": "hawker", "rooms": 9, "next": ["ferry"], "scene": "cave"},
+	"ferry": {"name": "The Black Ferry", "level": 32, "floor": Color(0.2, 0.22, 0.3), "wall": Color(0.1, 0.12, 0.2), "monsters": ["eel", "mender", "shellback", "drummer"], "boss": "andha", "rooms": 9, "next": ["sanctum"], "scene": "cave"},
+	"sanctum": {"name": "Coil Sanctum", "level": 33, "floor": Color(0.22, 0.34, 0.34), "wall": Color(0.12, 0.24, 0.28), "monsters": ["adder", "shellback", "mender", "eel", "drummer"], "boss": "mani", "rooms": 9, "next": ["throne"], "scene": "cave"},
+	"throne": {"name": "The Serpent Throne", "level": 35, "floor": Color(0.18, 0.26, 0.3), "wall": Color(0.08, 0.2, 0.2), "monsters": ["adder", "eel", "shellback", "drummer", "mender", "rotcap"], "boss": "kaalnaag", "rooms": 10, "next": [], "scene": "cave"},
 }

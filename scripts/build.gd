@@ -15,6 +15,14 @@ const HEARTS = {
 	"thorn": {"name": "Thorn Heart", "boss": "thornmaw", "color": Color(0.35, 0.8, 0.3), "text": "Roots burst from the ground where you aim, holding enemies still."},
 	"night": {"name": "Night Heart", "boss": "vell", "color": Color(0.55, 0.65, 1.0), "text": "The skill also sends spirit bolts out in every direction."},
 	"demon": {"name": "Demon Heart", "boss": "maelor", "color": Color(1.0, 0.55, 0.1), "text": "40% larger area and 30% more damage."},
+	"outlaw": {"name": "Outlaw Heart", "boss": "raghu", "color": Color(0.85, 0.45, 0.4), "text": "35% shorter cooldown, 20% less damage."},
+	"tiger": {"name": "Tiger Heart", "boss": "baghui", "color": Color(1.0, 0.65, 0.2), "text": "45% more damage to enemies above half life."},
+	"hoard": {"name": "Hoard Heart", "boss": "moni", "color": Color(0.95, 0.8, 0.3), "text": "Killing with this skill restores 6% of life and mana."},
+	"debt": {"name": "Debtor's Heart", "boss": "zamindar", "color": Color(0.75, 0.15, 0.2), "text": "A hit is collected again a second later as a burst."},
+	"serpent": {"name": "Serpent Heart", "boss": "kalnagini", "color": Color(0.3, 0.75, 0.55), "text": "Hits load enemies with heavy venom."},
+	"ferry": {"name": "Ferry Heart", "boss": "andha", "color": Color(0.55, 0.6, 0.8), "text": "Using the skill wards you: 30% less damage for 1.5s."},
+	"jewel": {"name": "Jewel Heart", "boss": "mani", "color": Color(0.5, 1.0, 0.75), "text": "Leaves a jewel that shoots enemies for 4s."},
+	"coil": {"name": "Coil Heart", "boss": "kaalnaag", "color": Color(0.3, 0.55, 0.9), "text": "Hits shock, and freeze one time in five."},
 }
 
 static func heart_of(boss):
@@ -29,7 +37,8 @@ const ESSENCE_NAMES = {"blood": "Blood", "spirit": "Spirit", "bone": "Bone"}
 const ESSENCE_COLORS = {"blood": Color(0.95, 0.35, 0.3), "spirit": Color(0.45, 0.75, 1.0), "bone": Color(0.9, 0.87, 0.7)}
 # what each monster is made of; bosses give all three
 const MONSTER_ESSENCE = {"wretch": "spirit", "crab": "blood", "spitter": "bone", "hound": "blood", "bloat": "bone",
-	"skeleton": "bone", "brute": "blood", "acolyte": "spirit", "wisp": "spirit"}
+	"skeleton": "bone", "brute": "blood", "acolyte": "spirit", "wisp": "spirit",
+	"mamdo": "spirit", "kite": "blood", "dacoit": "blood", "scarecrow": "bone", "haunt": "spirit", "taxman": "bone", "adder": "blood", "eel": "spirit", "shellback": "blood", "drummer": "bone", "mender": "spirit", "rotcap": "bone"}
 const TIER_COST = [6, 14, 26, 42, 65]
 
 # Per class: three branches (blood, spirit, bone). Tiers 1, 2 and 4 are single

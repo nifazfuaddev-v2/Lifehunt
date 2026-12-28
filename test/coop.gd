@@ -130,6 +130,24 @@ func host():
 	g.respawn()
 	await play(1.0, false)
 	check(g.world.is_town, "respawn in village")
+	# Act 3, and a boss attack that moves players
+	g.travel("sinkhole")
+	await play(1.0, false)
+	check(g.world.area_id == "sinkhole" and g.world.players.size() == 2, "party reaches Act 3")
+	var b3 = g.world.boss
+	g.world.enemies = [b3]
+	for p in g.world.players.values():
+		p.pos = b3.pos + Vector2(7, 0); p.seq += 1; p.refill()
+	await play(0.15, false)
+	b3.state = "chase"; b3.cd = 99.0
+	var far = g.world.players[gid].pos.distance_to(b3.pos)
+	g.world.boss_move(b3, "pull", Vector2.RIGHT, g.world.local.pos)
+	var dragged = g.world.players[gid].pos.distance_to(b3.pos)
+	await play(0.4, false)
+	var later = g.world.players[gid].pos.distance_to(b3.pos)
+	print("pull: ", far, " -> ", dragged, " -> ", later)
+	# the guest walks on toward the boss, but must never snap back out
+	check(dragged < far - 2.0 and later < dragged + 0.5, "pull drags the guest and it sticks")
 	g.to_title()
 	await get_tree().create_timer(1.5).timeout
 

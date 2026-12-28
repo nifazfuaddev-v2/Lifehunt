@@ -83,6 +83,17 @@ func _button(parent, text, action, width = 260, color = null, tip = ""):
 	parent.add_child(b)
 	return b
 
+func _scroll(parent, size):
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = size
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var box = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 6)
+	sc.add_child(box)
+	return box
+
 func _row(parent):
 	var h = HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
@@ -93,7 +104,7 @@ func _row(parent):
 # ---------- screens ----------
 func open_title(note = ""):
 	var v = _start("title", "LIFEHUNT", 0.92)
-	_label(v, "Act 1: The Tide Country").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, "Three acts of the hunt").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if note != "":
 		_label(v, note, Color(1, 0.55, 0.45), 14, 420).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 3:
@@ -124,7 +135,7 @@ func open_create(slot):
 	name_edit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(name_edit)
 	var test_box = CheckBox.new()
-	test_box.text = "Test hunter: start at level 16 with all Hearts, waypoints, essence and gear"
+	test_box.text = "Test hunter: start at level 24 with all Hearts, waypoints, essence and gear"
 	test_box.focus_mode = Control.FOCUS_NONE
 	test_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(test_box)
@@ -222,16 +233,17 @@ func open_hearts():
 	_label(v, ("Each skill holds 2 Hearts." if h.heart_slots() > 1 else "Each skill holds 1 Heart (2 from level 12).") + " A Heart can be in only one skill.", Color(0.8, 0.78, 0.74), 14)
 	if owned.is_empty():
 		_label(v, "Slay a boss to claim its Heart.", Color(1, 0.8, 0.4))
+	var box = _scroll(v, Vector2(830, 430))
 	var grid = GridContainer.new()
 	grid.columns = 5
-	v.add_child(grid)
+	box.add_child(grid)
 	_label(grid, "")
 	for i in 4:
 		_label(grid, _skill_name(i) + ("" if h.skill_unlocked(i) else "  (Lv %d)" % D.SKILL_UNLOCK[i]), Color(0.6, 0.8, 1.0), 14)
-	for id in B.HEARTS:
+	for id in owned:
 		var heart = B.HEARTS[id]
-		var have = id in owned
-		_label(grid, heart.name if have else "???", heart.color if have else Color(0.4, 0.4, 0.4), 15).custom_minimum_size.x = 140
+		var have = true
+		_label(grid, heart.name, heart.color, 15).custom_minimum_size.x = 150
 		for i in 4:
 			var on = id in h.hearts_in(i)
 			var b = _button(grid, "In use" if on else "-", func():
@@ -240,9 +252,11 @@ func open_hearts():
 				open_hearts(), 150, Color(0.5, 1.0, 0.5) if on else Color(0.55, 0.55, 0.55), heart.text)
 			b.custom_minimum_size.y = 30
 			b.disabled = not have
-	_label(v, "", Color.WHITE, 6)
+	_label(box, "", Color.WHITE, 6)
 	for id in owned:
-		_label(v, "%s: %s" % [B.HEARTS[id].name, B.HEARTS[id].text], B.HEARTS[id].color, 13)
+		_label(box, "%s: %s" % [B.HEARTS[id].name, B.HEARTS[id].text], B.HEARTS[id].color, 13)
+	if owned.size() < B.HEARTS.size():
+		_label(v, "%d more Hearts are still out there." % (B.HEARTS.size() - owned.size()), Color(0.6, 0.6, 0.6), 13)
 	_button(v, "Close  (H)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 func open_tree():
@@ -291,9 +305,19 @@ func open_awaken():
 	_label(v, "Click a gift to take or return it. Changing to another Awakening can only be done in the village.", Color(0.65, 0.65, 0.65), 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button(v, "Close  (U)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
-func open_waypoint():
+var act_tab = -1
+
+func open_waypoint(tab = -1):
 	var v = _start("waypoint", "Waypoint")
-	for act in D.ACTS:
+	if tab >= 0: act_tab = tab
+	if act_tab < 0:  # the furthest act reached
+		act_tab = 0
+		for i in D.ACTS.size():
+			if D.ACTS[i].areas[0] in game.hero.unlocked: act_tab = i
+	var tabs = _row(v)
+	for i in D.ACTS.size():
+		_button(tabs, "Act %d" % (i + 1), open_waypoint.bind(i), 140, Color(1, 0.85, 0.4) if i == act_tab else null)
+	for act in [D.ACTS[act_tab]]:
 		_label(v, act.name, Color(0.6, 0.85, 1.0), 17)
 		for id in act.areas:
 			var a = D.AREAS[id]
@@ -408,12 +432,16 @@ func open_smith(tab = ""):
 		_button(tabs, t[1], open_smith.bind(t[0]), 180, Color(1, 0.85, 0.4) if smith_tab == t[0] else null)
 	if smith_tab == "relic":
 		_label(v, "Each boss leaves a trophy. The smith turns it into something only that boss could give.", Color(0.8, 0.78, 0.74), 13)
-		for boss in C.RELICS:
+		var list = _scroll(v, Vector2(980, 400))
+		# relics you can work on come first
+		var order = C.RELICS.keys()
+		var mine = order.filter(func(b): return h.parts.get(b, 0) > 0)
+		for boss in mine + order.filter(func(b): return not b in mine):
 			var r = C.RELICS[boss]
-			var row = _row(v)
+			var row = _row(list)
 			row.alignment = BoxContainer.ALIGNMENT_BEGIN
 			var tip = []
-			for k in r.stats: tip.append(D.AFFIXES[k][0] % r.stats[k])
+			for k in r.stats: tip.append(Hero.stat_text(k, r.stats[k]))
 			if r.slot == "weapon": tip.append("Made in your class's weapon type")
 			var ok = h.has_parts(h.relic_cost(boss), r.gold) and h.bag.size() < Hero.BAG_SIZE
 			var b = _button(row, r.name, func():

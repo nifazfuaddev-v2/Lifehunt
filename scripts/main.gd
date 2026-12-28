@@ -17,7 +17,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Menus = preload("res://scripts/menus.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
-const VERSION = 4  # both sides must match
+const VERSION = 5  # both sides must match
 
 var hero = null
 var world = null
@@ -200,14 +200,17 @@ func record_kill(id):
 	if not id in hero.killed:
 		hero.killed.append(id)
 		var heart = B.heart_of(D.AREAS[id].boss)
-		if not hero.sandbox: hud.add_message("You claimed the %s  (press H)" % B.HEARTS[heart].name, B.HEARTS[heart].color)
+		if heart != "" and not hero.sandbox: hud.add_message("You claimed the %s  (press H)" % B.HEARTS[heart].name, B.HEARTS[heart].color)
 		if id == "gallows" and not hero.sandbox: hud.add_message("You can now Awaken  (press U)", Color(1, 0.75, 0.4))
 	for n in D.AREAS[id].next:
 		if not n in hero.unlocked:
 			hero.unlocked.append(n)
 			hud.add_message("Waypoint unlocked: " + D.AREAS[n].name, Color(0.5, 0.85, 1.0))
-	if id == "keep":
-		hud.add_message("ACT 1 COMPLETE", Color(1, 0.85, 0.3))
+	var act_done = 0
+	for i in D.ACTS.size():
+		if D.ACTS[i].areas.back() == id: act_done = i + 1
+	if act_done > 0:
+		hud.add_message("ACT %d COMPLETE" % act_done, Color(1, 0.85, 0.3))
 	else:
 		hud.add_message("The hunt is done! Step to the portal and press F", Color(1, 0.9, 0.6))
 	_save()

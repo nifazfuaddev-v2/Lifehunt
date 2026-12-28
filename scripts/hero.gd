@@ -10,7 +10,7 @@ const SLOTS = ["weapon", "offhand", "helm", "body", "gloves", "boots", "belt", "
 const RARITY_NAMES = ["Normal", "Magic", "Rare", "Unique"]
 const RARITY_COLORS = [Color(0.85, 0.85, 0.85), Color(0.45, 0.6, 1.0), Color(1.0, 0.88, 0.35), Color(0.85, 0.48, 0.2)]
 const BAG_SIZE = 40
-const MAX_LEVEL = 40
+const MAX_LEVEL = 60
 
 var slot_id = 0
 var cls = "reaver"
@@ -110,6 +110,11 @@ static func _base_item(slot, type, ilvl):
 			if a.has(k): item.stats[k] = a[k]
 	return item
 
+static func stat_text(k, v):
+	if k == "block": return "%d%% chance to block" % v
+	if D.AFFIXES.has(k): return D.AFFIXES[k][0] % v
+	return "\n".join(B.stat_lines({k: v}))
+
 static func describe(item):
 	var lines = []
 	var temper = int(item.get("temper", 0))
@@ -122,10 +127,9 @@ static func describe(item):
 		lines.append("%s  -  %d to %d damage, %.2f per second" % [item.type.capitalize(), dmg[0], dmg[1], item.aps])
 	var stats = stats_of(item)
 	for k in stats:
-		if k == "block":
-			lines.append("%d%% chance to block" % stats[k])
-		elif D.AFFIXES.has(k):
-			lines.append(D.AFFIXES[k][0] % stats[k] + ("  (imbued)" if item.get("imbue", "") == k else ""))
+		var text = stat_text(k, stats[k])
+		if text != "":
+			lines.append(text + ("  (imbued)" if item.get("imbue", "") == k else ""))
 	if item.has("flavor"):
 		lines.append("\"%s\"" % item.flavor)
 	return lines
@@ -327,7 +331,7 @@ func owned_hearts():
 	var out = []
 	for boss in killed:
 		for area in [D.AREAS.get(boss)]:
-			if area != null: out.append(B.heart_of(area.boss))
+			if area != null and B.heart_of(area.boss) != "": out.append(B.heart_of(area.boss))
 	return out
 
 func heart_slots():
@@ -388,17 +392,17 @@ func take_gift(name, i):
 # a ready-made hunter for trying things out
 func make_sandbox():
 	sandbox = true
-	level = 16
-	gold = 5000
-	for k in B.ESSENCE: essence[k] = 220
-	unlocked = D.ACTS[0].areas.duplicate()
+	level = 24
+	gold = 8000
+	for k in B.ESSENCE: essence[k] = 300
+	unlocked = D.AREAS.keys()
 	for s in ["weapon", "body", "helm", "boots", "gloves", "amulet"]:
-		var it = roll_item(12, 0.0, "shield" if s == "offhand" else s, 2)
+		var it = roll_item(22, 0.0, "shield" if s == "offhand" else s, 2)
 		if s == "weapon":
 			while it.type != D.CLASSES[cls].weapon:
-				it = roll_item(12, 0.0, s, 2)
+				it = roll_item(22, 0.0, s, 2)
 		gear[s] = it
-	for k in C.PARTS: parts[k] = 80
+	for k in C.PARTS: parts[k] = 150
 	for k in C.TROPHIES: parts[k] = 1
 	recalc()
 
@@ -428,6 +432,10 @@ func from_dict(d):
 	if not d.has("essence"):
 		for k in B.ESSENCE: essence[k] = (level - 1) * 6
 	for k in parts: parts[k] = int(parts[k])
+	# bosses beaten before a new act existed still open the way to it
+	for id in killed:
+		for n in D.AREAS.get(id, {}).get("next", []):
+			if not n in unlocked: unlocked.append(n)
 	# characters from before crafting get the trophies of bosses they have beaten
 	if not d.has("parts"):
 		for id in killed:
