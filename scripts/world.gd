@@ -9,6 +9,7 @@ const Hero = preload("res://scripts/hero.gd")
 const Player = preload("res://scripts/player.gd")
 const BAL = preload("res://scripts/balance.gd")
 const C = preload("res://scripts/craft.gd")
+const Hunt = preload("res://scripts/hunt.gd")
 
 signal message(text, color)
 signal sound(name)
@@ -44,6 +45,9 @@ var time = 0.0
 var shake = 0.0
 var later = []  # skills a spirit will repeat (Ascetic Heart)
 var later_strikes = []  # boss eruptions still to be aimed
+var contract = {}  # the Hunt: {"boss", "night", "omens"}
+var hunt_time = 0.0
+var storm_wait = 6.0
 const SAFE_RADIUS = 1.6
 
 func setup(id):
@@ -57,7 +61,7 @@ func setup(id):
 		_carve(Rect2i(3, 3, 14, 14))
 		rooms = [Rect2i(3, 3, 14, 14)]
 	else:
-		area = D.AREAS[id]
+		area = Hunt.area_for(contract) if id == "hunt" else D.AREAS[id]
 		_generate()
 		_populate()
 
@@ -224,30 +228,92 @@ func make_enemy(type, p, rare = false):
 		if "Mighty" in e.mods: e.dmg *= 1.5
 		if "Tough" in e.mods: e.hp *= 1.6
 		if "Frostbound" in e.mods: e.el = "cold"
+	e.hp *= area.get("hp_k", 1.0)
+	e.dmg *= area.get("dmg_k", 1.0)
+	if omen("blood"): e.dmg *= 1.3
+	if omen("hide"): e.hp *= 1.4
+	if omen("swift"): e.speed *= 1.25
+	if omen("fire") and not "Volatile" in e.mods: e.mods = e.mods + ["Volatile"]
 	e.hp *= _crowd()
 	e.max = e.hp
 	enemies.append(e)
 	return e
 
+func omen(id):
+	return id in contract.get("omens", [])
+
 func _populate():
 	for i in range(1, rooms.size() - 1):
 		var r = rooms[i]
-		var n = randi_range(4, 7)
+		var n = randi_range(4, 7) + (2 if omen("pack") else 0)
 		for j in n:
 			var p = _open_spot(r)
 			var types = area.monsters
-			make_enemy(types[randi() % types.size()], p, j == 0 and randf() < 0.28)
-	_place_events()
+			make_enemy(types[randi() % types.size()], p, (j == 0 and randf() < 0.28) or (omen("pack") and randf() < 0.18))
+	if contract.is_empty():
+		_place_events()
+		_spawn_boss()
+	else:
+		_place_tracks()
+
+func _spawn_boss():
 	var b = D.BOSSES[area.boss]
 	var at = Vector2(rooms.back().get_center()) + Vector2(0.5, 0.5)
 	next_id += 1
 	boss = {"id": next_id, "type": area.boss, "name": b.name, "ai": "boss", "pos": at, "r": b.r, "hp": b.hp * BAL.BOSS_LIFE, "max": b.hp * BAL.BOSS_LIFE, "dmg": b.dmg * BAL.ENEMY_DAMAGE,
 		"speed": b.speed, "color": b.color, "el": b.el, "cd": 2.0, "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0,
 		"flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0, "rare": false, "boss": true, "mods": [], "xp": int((80 + area.level * 30) * BAL.XP * _xp_rate()), "enraged": false, "desperate": false, "last": "", "spin": 0.0,
-		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0}
+		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0, "extra": []}
+	if not contract.is_empty():
+		var night = contract.night
+		boss.hp = BAL.HUNT_QUARRY_LIFE * _power(area.level) / _power(57) * (1.0 + 0.1 * (night - 1)) * BAL.BOSS_LIFE
+		boss.dmg = D.BOSSES["mashan"].dmg * (1.0 + 0.05 * (night - 1)) * BAL.ENEMY_DAMAGE
+		if omen("blood"): boss.dmg *= 1.3
+		if omen("hide"): boss.hp *= 1.4
+		if omen("swift"): boss.speed *= 1.25
+		var tricks = Hunt.TRICKS.filter(func(t): return not t in b.moves)
+		tricks.shuffle()
+		boss.extra = tricks.slice(0, 3 if omen("cunning") else 1)
+		boss.name = "Quarry: " + b.name
 	boss.hp *= _crowd()
 	boss.max = boss.hp
 	enemies.append(boss)
+
+# three tracks, each watched over by a rare monster, and a lamp
+func _place_tracks():
+	var middle = range(1, rooms.size() - 1)
+	middle.shuffle()
+	props = []
+	for i in Hunt.TRACKS:
+		var r = rooms[middle[i % middle.size()]]
+		var at = _open_spot(r)
+		props.append({"pos": at, "kind": "track", "used": false})
+		make_enemy(area.monsters[randi() % area.monsters.size()], _open_spot(r), true)
+	props.append({"pos": _open_spot(rooms[middle[Hunt.TRACKS % middle.size()]]), "kind": ["might", "wind", "haste", "stone"][randi() % 4], "used": false})
+
+func tracks_found():
+	return props.filter(func(l): return l.kind == "track" and l.used).size()
+
+func _find_track(l, p):
+	l.used = true
+	var n = tracks_found()
+	say_at(p.pos, "Track %d of %d" % [n, Hunt.TRACKS], Color(0.75, 0.9, 1.0), true)
+	emit_sound("level")
+	if n < Hunt.TRACKS: return
+	_spawn_boss()
+	message.emit("The quarry shows itself at the far end of the hunting ground", Color(1.0, 0.6, 0.4))
+	emit_sound("boss")
+
+# the night itself: the clock, and the storm omen
+func _update_hunt(dt):
+	if portal != null: return
+	hunt_time += dt
+	if not omen("storm"): return
+	storm_wait -= dt
+	if storm_wait > 0.0: return
+	storm_wait = 4.0
+	for p in players.values():
+		if not p.down: _hostile_blast(p.pos, 1.5, 1.0, D.BOSSES["mashan"].dmg * 0.8 * (1.0 + 0.04 * contract.night), "light")
 
 # one Marked Beast and one offering lamp somewhere along the way
 func _place_events():
@@ -612,13 +678,13 @@ func _kill(e):
 				elif e.rare or randf() < BAL.PART_CHANCE:
 					reward.emit(p.id, "part", [C.MONSTER_PART[e.type], 2 if e.rare else 1])
 		for i in 2:
-			p.flasks[i] = min(3.0, p.flasks[i] + (1.0 if e.boss else (0.6 if e.rare else 0.12)))
+			p.flasks[i] = min(3.0, p.flasks[i] + (1.0 if e.boss else (0.6 if e.rare else 0.12)) * (0.5 if omen("thirst") else 1.0))
 		if e.rare or e.boss: trigger_charm(p, "elite")
 		if e.xp <= 0 and not e.boss: continue
 		if randf() < 0.4 or e.rare or e.boss:
 			_drop({"gold": int(randi_range(2, 6) * (1 + lv * 0.5) * (8 if e.boss else 1)), "owner": p.id}, e.pos)
 		var count = 0
-		if e.boss: count = 4
+		if e.boss: count = 4 + int(Hunt.reward_bonus(contract) * 4) if not contract.is_empty() else 4
 		elif e.beast: count = 3
 		elif e.rare: count = 2
 		elif randf() < 0.11: count = 1
@@ -647,6 +713,9 @@ func _kill(e):
 		later_strikes.clear()
 		zones = zones.filter(func(z): return not z.hostile)
 		portal = e.pos
+		if not contract.is_empty():
+			var silver = Hunt.moonsilver(contract, hunt_time <= BAL.MOONSET)
+			for p in players.values(): reward.emit(p.id, "part", ["moon", silver])
 		boss_killed.emit(area_id)
 
 func _drop(d, at):
@@ -823,7 +892,10 @@ func _update_player(p, dt):
 			if i == 0: p.life = min(st.life, p.life + st.life * 0.5 * (1.0 + st.flask / 100.0) * step / 1.2)
 			else: p.mana = min(st.mana, p.mana + st.mana * 0.6 * step / 1.2)
 	for lamp in props:
-		if not lamp.used and lamp.pos.distance_to(p.pos) < 1.1: _light(lamp, p)
+		if lamp.used: continue
+		if lamp.kind == "track":
+			if lamp.pos.distance_to(p.pos) < 1.6: _find_track(lamp, p)
+		elif lamp.pos.distance_to(p.pos) < 1.1: _light(lamp, p)
 	for d in drops.duplicate():
 		if d.has("gold") and d.owner == p.id and d.pos.distance_to(p.pos) < 1.3:
 			say_at(d.pos, "+%d gold" % d.gold, Color(1, 0.85, 0.3))
@@ -845,6 +917,7 @@ func _light(lamp, by):
 
 func update(dt):
 	tick_visuals(dt)
+	if not contract.is_empty(): _update_hunt(dt)
 	for l in later_strikes: l.t -= dt
 	for l in later_strikes.filter(func(x): return x.t <= 0.0):
 		var p = players.get(l.peer)
@@ -1039,6 +1112,7 @@ func _update_boss(e, dt, dist, dir, tp):
 	e.t -= dt
 	if e.cd > 0.0 or e.spin > 0.0: return
 	var moves = b.moves.duplicate()
+	moves.append_array(e.get("extra", []))
 	if e.enraged: moves.append_array(b.enrage)
 	if e.desperate: moves.append_array([b.final, b.final])
 	moves = moves.filter(func(x): return x != e.last)

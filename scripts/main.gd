@@ -16,8 +16,11 @@ const View = preload("res://scripts/view.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Menus = preload("res://scripts/menus.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Music = preload("res://scripts/music.gd")
+const Settings = preload("res://scripts/settings.gd")
+const H = preload("res://scripts/hunt.gd")
 
-const VERSION = 6  # both sides must match
+const VERSION = 7  # both sides must match
 
 var hero = null
 var world = null
@@ -27,6 +30,9 @@ var view
 var hud
 var menus
 var sfx
+var music
+var offers = []  # quarries on the drum
+var night = 0  # the night chosen there
 var net
 var guests = {}  # host: peer id -> Hero copy
 var send_timer = 0.0
@@ -41,6 +47,8 @@ func _ready():
 	hud = Hud.new(); hud.game = self; layer.add_child(hud)
 	menus = Menus.new(); menus.game = self; layer.add_child(menus)
 	sfx = Sfx.new(); add_child(sfx)
+	music = Music.new(); add_child(music)
+	Settings.load_into(self)
 	net = Net.new(); add_child(net)
 	net.joined.connect(_on_joined)
 	net.peer_left.connect(_on_peer_left)
@@ -68,6 +76,8 @@ func new_character(cls, name, slot, test_hunter = 0):
 	hero.create(cls, name if name != "" else D.CLASSES[cls].name, slot)
 	if test_hunter: hero.make_sandbox(test_hunter)
 	parked = null
+	offers = []
+	night = 0
 	restock()
 	if test_hunter:
 		enter("town")
@@ -81,11 +91,29 @@ func load_hero(slot):
 	hero = Hero.new()
 	if not hero.load_slot(slot): return false
 	parked = null
+	offers = []
+	night = 0
 	restock()
 	return true
 
 func continue_slot(slot):
 	if load_hero(slot): enter("town")
+
+# the quarries offered for a night; they change after each kill
+func hunt_offers(want = 0):
+	var top = mini(hero.hunt_best + 1, H.MAX_NIGHT)
+	want = clampi(want if want > 0 else (night if night > 0 else top), 1, top)
+	if offers.is_empty() or offers[0].night != want: offers = H.offers(want)
+	night = want
+	return offers
+
+func start_hunt(contract):
+	if is_client() or not hero.hunt_open(): return
+	parked = null
+	_move_party(_new_world("hunt", contract))
+	menus.close()
+	announce("%s: find the %d tracks" % [world.area.name, H.TRACKS], Color(0.75, 0.9, 1.0))
+	_save()
 
 func restock():
 	stock = []
@@ -98,8 +126,9 @@ func _attach(w):
 	world = w
 	view.world = w
 
-func _new_world(id):
+func _new_world(id, contract = {}):
 	var w = World.new()
+	w.contract = contract
 	w.message.connect(announce)
 	w.sound.connect(sfx.play)
 	w.wiped.connect(_on_wiped)
@@ -197,7 +226,17 @@ func gain(kind, value):
 				if i >= 0:
 					hud.add_message("New skill: " + D.SKILLS[D.CLASSES[hero.cls].skills[i]].name, Color(0.6, 0.9, 1.0))
 
+func record_hunt(n):
+	hero.hunt_best = maxi(hero.hunt_best, n)
+	hero.hunt_kills += 1
+	offers = []
+	night = 0
+	hud.banner("QUARRY TAKEN", "Night %d of the Hunt" % n, Color(1.0, 0.85, 0.3))
+	sfx.play("level")
+	_save()
+
 func record_kill(id):
+	var first_end = id == "last" and not id in hero.killed
 	if not id in hero.killed:
 		hero.killed.append(id)
 		var heart = B.heart_of(D.AREAS[id].boss)
@@ -214,11 +253,14 @@ func record_kill(id):
 		hud.add_message("ACT %d COMPLETE" % act_done, Color(1, 0.85, 0.3))
 	else:
 		hud.add_message("The hunt is done! Step to the portal and press F", Color(1, 0.9, 0.6))
+	if first_end: menus.open_ending()
 	_save()
 
 func _on_boss_killed(id):
-	record_kill(id)
-	_tell_guests({"t": "kill", "area": id})
+	var n = world.contract.get("night", 0)
+	if id == "hunt": record_hunt(n)
+	else: record_kill(id)
+	_tell_guests({"t": "kill", "area": id, "night": n})
 
 func _on_wiped():
 	menus.open_dead()
@@ -300,7 +342,7 @@ func _read_hero(d):
 	for s in gear:
 		var it = gear[s]
 		if not it is Dictionary or not it.get("stats") is Dictionary: return null
-		if int(it.get("temper", 0)) < 0 or int(it.get("temper", 0)) > 5: return null
+		if int(it.get("temper", 0)) < 0 or int(it.get("temper", 0)) > 10: return null
 		if s.begins_with("charm") and not D.CHARMS.has(it.get("type", "")): return null
 	var h = Hero.new()
 	for k in ["essence", "grown", "hearts", "parts"]:
@@ -374,7 +416,9 @@ func _client_message(msg):
 		"reward":
 			if world != null: gain(msg.kind, msg.value)
 		"msg": hud.add_message(msg.text, msg.color)
-		"kill": record_kill(msg.area)
+		"kill":
+			if msg.area == "hunt": record_hunt(int(msg.night))
+			else: record_kill(msg.area)
 		"restock": restock()
 		"wiped": menus.open_dead()
 		"penalty":
@@ -399,6 +443,7 @@ func interaction():
 		if p.pos.distance_to(Vector2(7, 7)) < 2.0: return "vendor"
 		if p.pos.distance_to(Vector2(13, 7)) < 2.0: return "waypoint"
 		if p.pos.distance_to(Vector2(6, 12)) < 1.8: return "smith"
+		if p.pos.distance_to(Vector2(14, 12)) < 1.8: return "drum"
 		if (parked != null or (is_client() and world.portal != null)) and p.pos.distance_to(Vector2(10, 14)) < 2.0: return "return"
 	elif world.portal != null and p.pos.distance_to(world.portal) < 2.0:
 		return "portal"
@@ -410,13 +455,15 @@ func prompt():
 	var p = world.local
 	if p.down: return "You are down. A friend can revive you by standing beside you."
 	var what = interaction()
-	if is_client() and what in ["waypoint", "return", "portal"]: return "Only the host chooses where the party goes"
+	if what == "drum" and not hero.hunt_open(): return "The Hunt Drum is silent until the First Hunter falls (end of Act 5)"
+	if is_client() and what in ["waypoint", "return", "portal", "drum"]: return "Only the host chooses where the party goes"
 	match what:
 		"vendor": return "F  -  Trade"
 		"smith": return "F  -  Craft"
+		"drum": return "F  -  Beat the Hunt Drum"
 		"waypoint": return "F  -  Travel"
 		"return": return "F  -  Return to " + parked.area.name
-		"portal": return "F  -  Go to the village  (the waypoint has the next area)"
+		"portal": return "F  -  Go to the village  " + ("(the drum has new quarries)" if world.area_id == "hunt" else "(the waypoint has the next area)")
 		"item": return "F  -  Pick up"
 	if world.is_town and parked != null:
 		return "Your return portal is at the south end of the village"
@@ -433,14 +480,18 @@ func interact():
 		else: world.pick_up(world.local)
 	elif is_client(): return
 	elif what == "waypoint": menus.open_waypoint()
+	elif what == "drum":
+		if hero.hunt_open(): menus.open_hunt()
 	elif what == "return": return_through_portal()
 	elif what == "portal":
+		var hunted = world.area_id == "hunt"
 		parked = null
 		enter("town")
 		restock()
 		_tell_guests({"t": "restock"})
 		_save()
-		menus.open_waypoint()
+		if hunted: menus.open_hunt()
+		else: menus.open_waypoint()
 
 func _unhandled_input(ev):
 	if not (ev is InputEventKey and ev.pressed and not ev.echo): return
@@ -493,6 +544,7 @@ func _held_buttons():
 	return held
 
 func _process(dt):
+	music.follow(world)
 	if world == null: return
 	# a solo game pauses while a menu is open; a shared one keeps running
 	if menus.visible and not net.active(): return

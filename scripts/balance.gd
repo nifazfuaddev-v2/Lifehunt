@@ -10,6 +10,11 @@ const XP_ABOVE = 0.18       # experience lost per level you are above the area (
 const XP_BELOW = 0.2        # experience gained per level you are below it
 const ESSENCE = 1.0
 
+# the Hunt (endgame)
+const HUNT_QUARRY_LIFE = 600000.0  # life of a quarry at level 57, before night and level
+const MOONSILVER = 1.0
+const MOONSET = 300.0      # seconds: finish sooner for half as much again
+
 # stagger: fill the bar to leave a boss or Marked Beast helpless
 const STAGGER_NEED = 0.22   # share of its life you must deal to fill the bar (higher = harder)
 const STAGGER_PHYS = 1.5    # physical hits fill it faster
@@ -27,6 +32,8 @@ const PERFECT_STAGGER = 0.1 # share of the stagger bar
 const PART_CHANCE = 0.25    # an ordinary monster drops its part
 const TEMPER_STEP = 0.08    # each temper level makes an item 8% stronger
 const TEMPER_MAX = 5
+const TEMPER_MOON_MAX = 10   # Moonsilver takes an item this far
+const TEMPER_MOON = 6        # Moonsilver for +6, then 12, 18...
 const TEMPER_PARTS = 4      # parts per level: 4, 8, 12...
 const TEMPER_GOLD = 60
 const IMBUE_PARTS = 8

@@ -4,10 +4,15 @@ extends Control
 const D = preload("res://scripts/data.gd")
 const B = preload("res://scripts/build.gd")
 const BAL = preload("res://scripts/balance.gd")
+const H = preload("res://scripts/hunt.gd")
 
 var game
 var font
 var log_lines = []
+var card = {}  # large title across the screen
+var fade = 0.0
+var seen_world = null
+var woken = 0  # id of the boss already announced
 
 func _ready():
 	font = ThemeDB.fallback_font
@@ -18,7 +23,28 @@ func add_message(text, color):
 	log_lines.append({"text": text, "color": color, "t": 4.0})
 	if log_lines.size() > 4: log_lines.pop_front()
 
+func banner(title, sub, color):
+	card = {"title": title, "sub": sub, "color": color, "t": 2.8}
+
+# a fade when the party arrives somewhere, and a name card when a boss wakes
+func _watch(dt):
+	fade = max(0.0, fade - dt * 1.8)
+	if not card.is_empty():
+		card.t -= dt
+		if card.t <= 0.0: card = {}
+	var w = game.world
+	if w != seen_world:
+		seen_world = w
+		woken = 0
+		card = {}
+		if w != null: fade = 1.0
+	if w != null and w.boss != null and w.boss.state != "idle" and woken != w.boss.id:
+		woken = w.boss.id
+		var parts = w.boss.name.trim_prefix("Quarry: ").split(", ")
+		banner(parts[0], parts[1].capitalize() if parts.size() > 1 else "", Color(1.0, 0.6, 0.4))
+
 func _process(dt):
+	_watch(dt)
 	for l in log_lines: l.t -= dt
 	log_lines = log_lines.filter(func(l): return l.t > 0)
 	queue_redraw()
@@ -138,13 +164,41 @@ func _draw():
 		draw_rect(Rect2(14, py + 17, 150, 7), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(14, py + 17, 150 * clamp(p.life / p.hero.st.life, 0.0, 1.0), 7), Color(0.8, 0.15, 0.12))
 		py += 34.0
-	var y = 120.0
+	if not w.contract.is_empty(): _hunt_line(w, me, sz)
+	var y = 150.0
 	for l in log_lines:
 		_text(Vector2(sz.x / 2, y), l.text, Color(l.color, min(1.0, l.t)), 18)
 		y += 24
 	var prompt = game.prompt()
 	if prompt != "":
 		_text(Vector2(sz.x / 2, sz.y - 108), prompt, Color(1, 0.95, 0.7), 17)
+	if not card.is_empty() and not game.menus.visible:
+		var a = clamp(min(card.t, (2.8 - card.t) * 2.0), 0.0, 1.0)
+		var cy2 = sz.y * 0.74
+		draw_rect(Rect2(0, cy2 - 42, sz.x, 78), Color(0, 0, 0, 0.55 * a))
+		_text(Vector2(sz.x / 2, cy2), card.title, Color(card.color, a), 38)
+		_text(Vector2(sz.x / 2, cy2 + 26), card.sub, Color(0.9, 0.87, 0.8, a), 17)
+	if fade > 0.0: draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, fade))
+
+# the night, its omens, the clock, and which way the scent leads
+func _hunt_line(w, me, sz):
+	var c = w.contract
+	var names = c.omens.map(func(o): return H.OMENS[o].name)
+	var left = BAL.MOONSET - w.hunt_time
+	var found = w.props.filter(func(l): return l.kind == "track" and l.used).size()
+	var clock = "moonset in %d:%02d" % [int(left) / 60, int(left) % 60] if left > 0 else "the moon has set"
+	var goal = "Tracks %d/%d" % [found, H.TRACKS] if found < H.TRACKS else ("Take the quarry" if w.portal == null else "Quarry taken")
+	_text(Vector2(sz.x / 2, 112), "Night %d   %s   %s   %s" % [c.night, ", ".join(names), goal, clock], Color(0.75, 0.9, 1.0), 14)
+	var target = null
+	if found < H.TRACKS:
+		for l in w.props:
+			if l.kind == "track" and not l.used and (target == null or me.pos.distance_to(l.pos) < me.pos.distance_to(target)): target = l.pos
+	elif w.boss != null: target = w.boss.pos
+	if target == null or me.pos.distance_to(target) < 7.0: return
+	var d = target - me.pos
+	var dir = Vector2(d.x - d.y, (d.x + d.y) * 0.5).normalized()  # as seen on screen
+	var at = sz / 2.0 + dir * 120.0
+	draw_colored_polygon(PackedVector2Array([at + dir * 16, at + dir.orthogonal() * 8, at - dir.orthogonal() * 8]), Color(0.75, 0.9, 1.0, 0.8))
 
 func _minimap(w, sz):
 	var k = 2.0
@@ -159,6 +213,7 @@ func _minimap(w, sz):
 		if e.beast: draw_circle(o + e.pos * k, 4, Color(0.95, 0.3, 0.55))
 	for l in w.props:
 		if not l.used: draw_circle(o + l.pos * k, 3, Color(1.0, 0.75, 0.3))
-	draw_circle(o + Vector2(br.get_center()) * k, 5, Color(0.9, 0.2, 0.15) if w.portal == null else Color(0.6, 0.4, 1.0))
+	if w.boss == null and w.portal == null and not w.contract.is_empty(): pass  # the quarry is still hidden
+	else: draw_circle(o + Vector2(br.get_center()) * k, 5, Color(0.9, 0.2, 0.15) if w.portal == null else Color(0.6, 0.4, 1.0))
 	for p in w.players.values():
 		draw_circle(o + p.pos * k, 3.5, Color.WHITE if p == w.local else Color(0.4, 1.0, 0.5))

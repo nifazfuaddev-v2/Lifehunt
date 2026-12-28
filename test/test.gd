@@ -18,6 +18,11 @@ func _ready():
 	g = preload("res://scripts/main.gd").new()
 	add_child(g)
 	g.set_process(false)
+	if "stage7" in OS.get_cmdline_user_args():
+		await stage7(true)
+		DirAccess.remove_absolute(Hero.path(0))
+		get_tree().quit()
+		return
 	if "balance" in OS.get_cmdline_user_args():
 		balance()
 		get_tree().quit()
@@ -430,3 +435,86 @@ func balance():
 						g.hero.gear[s] = d.item
 			g.hero.recalc()
 		print(cls, "  ", " | ".join(report))
+
+# ---------- Stage 7 ----------
+func stage7(shots = false):
+	g.new_character("warden", "", 0)
+	assert(not g.hero.hunt_open(), "hunt starts closed")
+	for id in D.AREAS:
+		if id != "last": g.hero.killed.append(id)
+	g.record_kill("last")
+	assert(g.hero.hunt_open() and g.menus.current == "ending", "ending opens the hunt")
+	if shots: await shot("s7_ending")
+	g.new_character("arcanist", "Test", 0, 50)
+	var H = load("res://scripts/hunt.gd")
+	g.enter("town")
+	g.world.local.pos = Vector2(14, 12.8)
+	assert(g.interaction() == "drum", "drum")
+	g.menus.open_hunt()
+	assert(g.offers.size() == 3 and g.night == 1)
+	if shots: await shot("s7_drum")
+	# every quarry, every attack it can use
+	for boss in D.BOSSES:
+		var c = {"boss": boss, "night": 20, "omens": H.OMENS.keys()}
+		g.start_hunt(c)
+		var w = g.world
+		var me = w.local
+		assert(w.boss == null and w.props.filter(func(l): return l.kind == "track").size() == 3, "tracks " + boss)
+		for l in w.props.duplicate():
+			if l.kind != "track": continue
+			me.pos = l.pos
+			me.life = g.hero.st.life
+			w.update(0.033)
+		assert(w.boss != null and w.tracks_found() == 3, "quarry " + boss)
+		var e = w.boss
+		me.pos = e.pos + Vector2(3, 3)
+		e.state = "chase"
+		var b = D.BOSSES[boss]
+		for m in b.moves + e.extra + b.enrage + [b.final]:
+			w.boss_move(e, m, (me.pos - e.pos).normalized(), me.pos)
+			for i in 40:
+				me.life = g.hero.st.life; me.mana = g.hero.st.mana; me.down = false
+				w.update(0.033)
+				w.cast(me, i % 5, e.pos)
+				if w.boss == null: break
+				e.hp = e.max
+		if shots and boss == "maelor":
+			me.pos = e.pos + Vector2(4, 3)
+			w.update(0.033)
+			g.hud.seen_world = w; g.hud.fade = 0.0; g.hud.log_lines = []
+			await shot("s7_quarry")
+		var before = g.hero.parts.get("moon", 0)
+		var kills = g.hero.hunt_kills
+		e.hp = 1
+		w.damage_enemy(me, e, 100.0, "phys")
+		assert(w.portal != null and g.hero.parts.moon > before and g.hero.hunt_kills == kills + 1 and g.hero.hunt_best == 20, "reward " + boss)
+		assert(w.drops.any(func(d): return d.has("item")), "loot")
+	g.start_hunt({"boss": "mani", "night": 3, "omens": ["storm"]})
+	if shots:
+		g.world.local.pos = g.world.props[0].pos + Vector2(2.5, 0.5)
+		for i in 60: g.world.update(0.033)
+		g.hud.seen_world = g.world; g.hud.card = {}; g.hud.fade = 0.0; g.hud.log_lines = []
+		await shot("s7_track")
+	# tempering past +5 needs Moonsilver; saves keep the Hunt records
+	g.hero.parts["moon"] = 0
+	for k in C.PARTS: g.hero.parts[k] = 500
+	g.hero.gold = 100000
+	for i in 5: assert(g.hero.temper("weapon"), "temper")
+	assert(not g.hero.temper("weapon"), "needs moonsilver")
+	g.hero.parts["moon"] = 100
+	for i in 5: assert(g.hero.temper("weapon"), "moon temper")
+	assert(not g.hero.temper("weapon") and g.hero.gear.weapon.temper == 10)
+	g.hero.save()
+	var again = Hero.new()
+	assert(again.load_slot(0) and again.hunt_best == 20 and again.hunt_kills == 40, "save")
+	assert(g._read_hero(g.hero.to_dict()) != null, "co-op accepts +10")
+	# music follows the place
+	g.enter("town"); assert(g.music.pick(g.world) == "village")
+	g.enter("steps"); assert(g.music.pick(g.world) == "act3")
+	g.world.boss.state = "chase"; assert(g.music.pick(g.world) == "boss")
+	for t in g.music.TRACKS: assert(load("res://music/%s.ogg" % t) != null, "track " + t)
+	g.music.follow(g.world)
+	g.menus.open_pause()
+	if shots: await shot("s7_pause")
+	g.menus.close()
+	print("stage 7 ok")

@@ -29,6 +29,8 @@ var gear = {}
 var bag = []
 var unlocked = ["saltshore"]
 var killed = []
+var hunt_best = 0  # highest night of the Hunt completed
+var hunt_kills = 0
 
 # derived
 var st = {}
@@ -169,11 +171,13 @@ func _pay(cost, price_gold):
 func temper_cost(item):
 	var next = int(item.get("temper", 0)) + 1
 	var id = "hide" if item.slot in ["helm", "body", "gloves", "boots", "belt", "offhand"] else ("fang" if item.slot == "weapon" else "glow")
-	return {"parts": {id: BAL.TEMPER_PARTS * next}, "gold": BAL.TEMPER_GOLD * next}
+	var cost = {id: BAL.TEMPER_PARTS * next}
+	if next > BAL.TEMPER_MAX: cost["moon"] = BAL.TEMPER_MOON * (next - BAL.TEMPER_MAX)
+	return {"parts": cost, "gold": BAL.TEMPER_GOLD * next}
 
 func temper(s):
 	var item = gear.get(s)
-	if item == null or item.slot == "charm" or int(item.get("temper", 0)) >= BAL.TEMPER_MAX: return false
+	if item == null or item.slot == "charm" or int(item.get("temper", 0)) >= BAL.TEMPER_MOON_MAX: return false
 	var c = temper_cost(item)
 	if not has_parts(c.parts, c.gold): return false
 	_pay(c.parts, c.gold)
@@ -203,7 +207,8 @@ func make_relic(boss):
 	if bag.size() >= BAG_SIZE or not has_parts(cost, r.gold): return false
 	_pay(cost, r.gold)
 	var type = r.type if r.slot != "weapon" else D.CLASSES[cls].weapon
-	var item = _base_item(r.slot, type, maxi(level, 1))
+	# relics keep pace with how deep into the Hunt you have been
+	var item = _base_item(r.slot, type, maxi(level, 58 + 2 * (hunt_best - 1) if hunt_best > 0 else 1))
 	item.name = r.name
 	item.rarity = 3
 	item.flavor = "Made from the " + C.TROPHIES[boss]
@@ -404,13 +409,17 @@ func make_sandbox(at_level = 24):
 		gear[s] = it
 	for k in C.PARTS: parts[k] = 250
 	for k in C.TROPHIES: parts[k] = 1
+	parts["moon"] = 60
 	recalc()
+
+func hunt_open():
+	return sandbox or "last" in killed
 
 func skill_unlocked(i):
 	return level >= D.SKILL_UNLOCK[i]
 
 # ---------- saving ----------
-const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed"]
+const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills"]
 
 static func path(i):
 	return "user://hero%d.json" % i
@@ -425,6 +434,7 @@ func from_dict(d):
 	for f in FIELDS:
 		if d.has(f): set(f, d[f])
 	level = int(level); xp = int(xp); gold = int(gold)
+	hunt_best = int(hunt_best); hunt_kills = int(hunt_kills)
 	for k in B.ESSENCE: essence[k] = int(essence.get(k, 0))
 	for k in grown: grown[k] = int(grown[k])
 	gifts = gifts.map(func(i): return int(i))

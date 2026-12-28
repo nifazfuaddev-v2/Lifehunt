@@ -75,6 +75,7 @@ const RELICS = {
 }
 
 static func part_name(id):
+	if id == "moon": return "Moonsilver"
 	if PARTS.has(id): return PARTS[id].name
 	return TROPHIES.get(id, id)
 

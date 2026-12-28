@@ -80,6 +80,7 @@ func _draw():
 		things.append([14.0, "npc", [Vector2(7, 7), "Vendor", Color(0.8, 0.6, 0.2)]])
 		things.append([20.0, "npc", [Vector2(13, 7), "Waypoint", Color(0.3, 0.7, 1.0)]])
 		things.append([18.0, "npc", [Vector2(6, 12), "Smith", Color(0.55, 0.25, 0.2)]])
+		things.append([26.0, "npc", [Vector2(14, 12), "Hunt Drum", Color(0.6, 0.15, 0.12)]])
 	for l in world.props: things.append([l.pos.x + l.pos.y, "offering", l])
 	if world.portal != null:
 		things.append([world.portal.x + world.portal.y, "npc", [world.portal, "Portal", Color(0.6, 0.4, 1.0)]])
@@ -621,6 +622,13 @@ func _draw_npc(n):
 		draw_rect(Rect2(s + Vector2(18, -14), Vector2(24, 8)), Color(0.3, 0.3, 0.33))  # anvil
 		draw_rect(Rect2(s + Vector2(25, -7), Vector2(10, 9)), Color(0.22, 0.22, 0.25))
 		for i in 3: draw_circle(s + Vector2(30 + sin(world.time * 9 + i * 2) * 7, -18 - fmod(world.time * 30 + i * 9, 20)), 1.8, Color(1.0, 0.65, 0.2))
+	elif n[1] == "Hunt Drum":
+		draw_rect(Rect2(s + Vector2(-17, -30), Vector2(34, 26)), n[2])
+		draw_polyline(PackedVector2Array([s + Vector2(-17, -30), s + Vector2(-8, -5), s + Vector2(0, -30), s + Vector2(8, -5), s + Vector2(17, -30)]), Color(0.9, 0.8, 0.55), 1.5)
+		draw_circle(s + Vector2(-17, -17), 13, Color(0.85, 0.74, 0.52))
+		draw_circle(s + Vector2(-17, -17), 5, Color(0.25, 0.18, 0.14))
+		draw_line(s + Vector2(8, -4), s + Vector2(14, 6), Color(0.45, 0.3, 0.18), 3.0)
+		draw_line(s + Vector2(-8, -4), s + Vector2(-14, 6), Color(0.45, 0.3, 0.18), 3.0)
 	else:
 		for i in 3:
 			draw_polyline(_ellipse(n[0], 0.4 + i * 0.25 + 0.06 * sin(world.time * 4 + i)), Color(n[2], 0.9 - i * 0.2), 3.0)
@@ -629,6 +637,9 @@ func _draw_npc(n):
 
 func _draw_offering(l):
 	var s = iso(l.pos) + cam
+	if l.kind == "track":
+		_draw_track(l, s)
+		return
 	_shadow(l.pos, 0.4)
 	draw_rect(Rect2(s + Vector2(-9, -16), Vector2(18, 16)), Color(0.45, 0.4, 0.34))
 	draw_rect(Rect2(s + Vector2(-13, -22), Vector2(26, 7)), Color(0.6, 0.45, 0.22))
@@ -638,6 +649,16 @@ func _draw_offering(l):
 	draw_circle(s + Vector2(0, -28), 3, Color(1.0, 0.95, 0.6))
 	draw_polyline(_ellipse(l.pos, 1.0 + 0.08 * sin(world.time * 3)), Color(1.0, 0.75, 0.3, 0.7), 2.0)
 	_label(s + Vector2(0, -56), "Offering lamp", Color(1.0, 0.85, 0.5), 13)
+
+# a paw print pressed into the ground, glowing until it is found
+func _draw_track(l, s):
+	var glow = Color(0.6, 0.85, 1.0) if not l.used else Color(0.35, 0.4, 0.45)
+	draw_circle(s + Vector2(0, 0), 9, Color(glow, 0.85))
+	for i in 4:
+		draw_circle(s + Vector2(-13 + i * 8.7, -12 - (4 if i in [1, 2] else 0)), 3.8, Color(glow, 0.85))
+	if l.used: return
+	draw_polyline(_ellipse(l.pos, 1.3 + 0.15 * sin(world.time * 3)), Color(glow, 0.6), 2.0)
+	_label(s + Vector2(0, -34), "Track", glow, 13)
 
 func _draw_totem(z):
 	var s = iso(z.pos) + cam

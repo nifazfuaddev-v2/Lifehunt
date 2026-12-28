@@ -148,6 +148,22 @@ func host():
 	print("pull: ", far, " -> ", dragged, " -> ", later)
 	# the guest walks on toward the boss, but must never snap back out
 	check(dragged < far - 2.0 and later < dragged + 0.5, "pull drags the guest and it sticks")
+	# the Hunt, together
+	g.hero.killed.append("last")
+	g.start_hunt({"boss": "gorm", "night": 1, "omens": ["storm"]})
+	await play(1.0, false)
+	check(g.world.area_id == "hunt" and g.world.players.size() == 2, "party starts a hunt")
+	for l in g.world.props.duplicate():
+		if l.kind != "track": continue
+		for p in g.world.players.values(): p.refill(); p.down = false
+		g.world.local.pos = l.pos; g.world.local.seq += 1
+		await play(0.3, false)
+	check(g.world.boss != null, "three tracks bring out the quarry")
+	await play(1.0, false)
+	g.world.local.refill()
+	g.world.damage_enemy(g.world.local, g.world.boss, 1000000.0, "phys")
+	await play(1.5, false)
+	check(g.guests[gid].parts.get("moon", 0) > 0, "guest earns Moonsilver")
 	g.to_title()
 	await get_tree().create_timer(1.5).timeout
 
@@ -167,8 +183,10 @@ func client():
 	var t = 0.0
 	var bag0 = g.hero.bag.size()
 	var shot_taken = false
+	var tracks_seen = 0
+	var quarry_seen = false
 	var fitted = false
-	while g.world != null and t < 90.0:
+	while g.world != null and t < 130.0:
 		seen[g.world.area_id] = true
 		var me = g.world.local
 		if not fitted and "saltshore" in g.hero.killed: pass
@@ -180,6 +198,9 @@ func client():
 			g.hero.temper("weapon")
 			g.gear_changed()
 		max_players = max(max_players, g.world.players.size())
+		if g.world.area_id == "hunt":
+			tracks_seen = max(tracks_seen, g.world.props.filter(func(l): return l.kind == "track" and l.used).size())
+			if g.world.boss != null and g.world.boss.name.begins_with("Quarry") and g.world.area.night == 1: quarry_seen = true
 		max_shots = max(max_shots, g.world.shots.size())
 		if me.down: was_down = true
 		elif was_down: recovered = true
@@ -197,6 +218,8 @@ func client():
 	check(was_down and recovered, "was downed and revived")
 	check(h.bag.size() > bag0, "loot saved in own file")
 	check("reedmire" in h.killed and "gallows" in h.unlocked, "boss kill and waypoint saved in own file")
+	check(tracks_seen == 3 and quarry_seen, "sees tracks and the quarry")
+	check(h.hunt_best == 1 and h.parts.get("moon", 0) > 0, "hunt record and Moonsilver saved in own file")
 	check(h.xp > 0 or h.level > 1, "experience saved in own file")
 	check(h.essence.spirit + h.essence.blood + h.essence.bone > 0 and h.hearts_in(0) == ["hungry"], "essence and Heart saved in own file")
 	check(h.parts.get("leech", 0) == 1 and h.gear.weapon.get("temper", 0) == 1, "trophy and crafting saved in own file")

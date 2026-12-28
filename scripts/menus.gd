@@ -7,6 +7,9 @@ const B = preload("res://scripts/build.gd")
 const TreeView = preload("res://scripts/tree_view.gd")
 const C = preload("res://scripts/craft.gd")
 const BAL = preload("res://scripts/balance.gd")
+const H = preload("res://scripts/hunt.gd")
+const D2 = preload("res://scripts/data.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 var game
 var current = ""
@@ -104,7 +107,7 @@ func _row(parent):
 # ---------- screens ----------
 func open_title(note = ""):
 	var v = _start("title", "LIFEHUNT", 0.92)
-	_label(v, "Five acts, forty bosses").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, "Five acts, forty bosses, and the Hunt that follows").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if note != "":
 		_label(v, note, Color(1, 0.55, 0.45), 14, 420).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 3:
@@ -116,6 +119,7 @@ func open_title(note = ""):
 			_button(row, "%s  -  Level %d %s" % [d.char_name, d.level, D.CLASSES[d.cls].name], game.continue_slot.bind(i), 320)
 			_button(row, "Confirm delete" if confirm_delete == i else "Delete", _delete.bind(i), 90, Color(1, 0.45, 0.4))
 	_button(v, "Co-op with friends", open_coop, 420, Color(0.6, 1.0, 0.7)).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_sound_buttons(v, open_title)
 	_button(v, "Quit", func(): get_tree().quit(), 420).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 func _delete(i):
@@ -212,10 +216,57 @@ func open_pause():
 	if not game.is_client():
 		_button(v, "Show invite address" if game.net.active() else "Open to friends (co-op)", func():
 			if game.open_to_friends(): open_party())
-	_button(v, "Sound: " + ("off" if game.sfx.muted else "on"), func():
-		game.sfx.muted = not game.sfx.muted
-		open_pause())
+	_sound_buttons(v, open_pause)
 	_button(v, "Save and leave" if game.net.active() else "Save and quit to title", func(): game.to_title())
+
+func _sound_buttons(parent, again):
+	var row = _row(parent)
+	var level = game.music.level
+	_button(row, "Music: " + ("off" if level == 0 else "%d%%" % (level * 25)), func():
+		game.music.set_level((level + 1) % 5)
+		Settings.save_from(game)
+		again.call(), 140)
+	_button(row, "Sounds: " + ("off" if game.sfx.muted else "on"), func():
+		game.sfx.muted = not game.sfx.muted
+		Settings.save_from(game)
+		again.call(), 140)
+
+func open_hunt(want = 0):
+	var v = _start("hunt", "The Hunt Drum")
+	var h = game.hero
+	var offers = game.hunt_offers(want)
+	var night = game.night
+	var top = mini(h.hunt_best + 1, H.MAX_NIGHT)
+	_label(v, "Quarries taken: %d      Deepest night: %d      Moonsilver: %d" % [h.hunt_kills, h.hunt_best, h.parts.get("moon", 0)], Color(1, 0.85, 0.4), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pick = _row(v)
+	_button(pick, "<", open_hunt.bind(night - 1), 50).disabled = night <= 1
+	var l = _label(pick, "Night %d   (monster level %d)" % [night, H.level_of(night)], Color(0.75, 0.9, 1.0), 18)
+	l.custom_minimum_size.x = 300
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(pick, ">", open_hunt.bind(night + 1), 50).disabled = night >= top
+	var row = _row(v)
+	for c in offers:
+		var col = VBoxContainer.new()
+		col.custom_minimum_size.x = 300
+		row.add_child(col)
+		var boss = D2.BOSSES[c.boss]
+		_label(col, boss.name, Color(1.0, 0.75, 0.4), 16, 300).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label(col, "Hunting ground: " + D2.AREAS[H.home_of(c.boss)].name, Color(0.7, 0.68, 0.64), 12, 300)
+		for o in c.omens:
+			_label(col, H.OMENS[o].name, Color(1.0, 0.5, 0.45), 14)
+			_label(col, H.OMENS[o].text, Color(0.82, 0.8, 0.76), 12, 300)
+		_label(col, "Moonsilver: %d  (%d before moonset)" % [H.moonsilver(c, false), H.moonsilver(c, true)], Color(0.75, 0.9, 1.0), 13, 300)
+		_label(col, "Trophy: " + C.TROPHIES[c.boss], Color(1, 0.85, 0.4), 13, 300)
+		_button(col, "Hunt", game.start_hunt.bind(c), 300)
+	_label(v, "Find three tracks to draw the quarry out. Each new night you clear opens the next, up to night %d.\nMoonsilver tempers gear past +5 at the smith." % H.MAX_NIGHT, Color(0.65, 0.65, 0.65), 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(v, "Close  (Esc)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+func open_ending():
+	var v = _start("ending", "The First Hunter Falls", 0.85)
+	_label(v, "Before there were kings or villages he hunted these lands, and every monster you met was something he left alive.\nNow the drum in Dighi is yours.", Color(0.9, 0.87, 0.8), 16, 560).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, "THE HUNT IS OPEN", Color(0.75, 0.9, 1.0), 22).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, "Beat the Hunt Drum in the village to choose your quarry.", Color(0.8, 0.8, 0.8), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(v, "Continue", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 func open_dead():
 	var v = _start("dead", "The hunter has become the hunted")
@@ -429,6 +480,7 @@ func open_smith(tab = ""):
 	var h = game.hero
 	var have = []
 	for k in C.PARTS: have.append("%s %d" % [C.PARTS[k].name, h.parts.get(k, 0)])
+	if h.hunt_open(): have.append("Moonsilver %d" % h.parts.get("moon", 0))
 	_label(v, "Gold %d     %s" % [h.gold, "    ".join(have)], Color(1, 0.85, 0.4), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tabs = _row(v)
 	for t in [["relic", "Trophy relics"], ["temper", "Temper"], ["imbue", "Imbue"]]:
@@ -466,7 +518,7 @@ func open_smith(tab = ""):
 		var item = h.gear[smith_slot]
 		_label(v, "%s\n%s" % [item.name, "\n".join(Hero.describe(item))], Hero.RARITY_COLORS[item.rarity], 14)
 		if smith_tab == "temper":
-			if item.get("temper", 0) >= BAL.TEMPER_MAX:
+			if item.get("temper", 0) >= BAL.TEMPER_MOON_MAX:
 				_label(v, "This item is tempered as far as it can go.", Color(0.8, 0.8, 0.8))
 			else:
 				var c = h.temper_cost(item)

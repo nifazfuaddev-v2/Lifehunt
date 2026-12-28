@@ -1,11 +1,25 @@
-LIFEHUNT  -  Stage 6 (all five acts, 40 bosses)
+LIFEHUNT  -  Stage 7 (the Hunt, music)
 
 PLAY (Windows 10/11, 64-bit)
   Extract everything, then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
 
-NEW IN STAGE 6
+NEW IN STAGE 7
+  The Hunt       The endgame. It opens when you defeat the First Hunter at the
+                 end of Act 5. Beat the Hunt Drum in the village and choose one
+                 of three quarries from all 40 bosses. Find its three tracks
+                 (follow the arrow) and it shows itself.
+  Nights         Each night you clear opens the next, up to 20. Every hunt has
+                 omens that make it harder and pay more.
+  Moonsilver     Earned from quarries, half as much again if you finish before
+                 moonset (5 minutes). The smith uses it to temper gear from +6
+                 to +10. Relics made later are as strong as your deepest night.
+  Music          Eight themes. Change the volume on the title screen or Esc menu.
+  Also           Boss name cards, fades between areas, an ending screen.
+  Test hunters have the Hunt open from the start.
+
+STAGE 6
   Act 4: The Cloud Hills and Act 5: The Burning Ground, 8 areas each.
   16 more bosses (40 in all), 16 Marked Beasts, 12 new monsters.
   New boss attacks. When the ground burns, stand in a green circle.
@@ -75,13 +89,11 @@ CONTROLS
 EDIT THE GAME
   Balance numbers are in scripts/balance.gd; recipes are in scripts/craft.gd.
   Install Godot 4.4 (godotengine.org), Import the project folder, press F5.
-  Content is in scripts/data.gd. Networking is in scripts/net.gd (swap the
+  Content is in scripts/data.gd; the Hunt is in scripts/hunt.gd.
+  Music is written by tools/music.py (needs Python, numpy and ffmpeg). Networking is in scripts/net.gd (swap the
   connection there to add a relay server).
 
 SAVES
   %APPDATA%\Godot\app_userdata\Lifehunt
   Characters from earlier stages carry over. Old characters get starting
   essence for their level.
-
-ROADMAP
-  Stage 7  The Hunt, music, polish
