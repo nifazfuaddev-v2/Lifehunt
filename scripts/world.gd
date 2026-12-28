@@ -54,7 +54,7 @@ func setup(id):
 	area_id = id
 	is_town = id == "town"
 	if is_town:
-		area = {"name": "Dighi Village", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
+		area = {"name": "Ferry Camp", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
 		W = 20; H = 20
 		grid.resize(W * H)
 		grid.fill(0)
@@ -834,7 +834,8 @@ func tick_visuals(dt):
 
 # Movement and dodging for one player. A joined player runs this for themselves,
 # so walking feels instant even with a slow connection.
-func move_player(p, dt, move):
+func move_player(p, dt, move, sprint = false):
+	_stamina(p, dt, sprint and move.length() > 0.1 and not p.down and p.dodge_t <= 0.0)
 	p.dodge_cd = max(0.0, p.dodge_cd - dt)
 	p.moving = false
 	if p.down: return
@@ -843,9 +844,50 @@ func move_player(p, dt, move):
 		if p.dodge_t > 0.0: p.pos = slide(p.pos, p.dodge_dir * 11.0 * dt, 0.3)
 		p.moving = true
 	elif move.length() > 0.1:
-		p.pos = slide(p.pos, move.normalized() * p.hero.st.move * (1.0 + p.buff_value("move") + p.rage * 0.03) * dt, 0.3)
+		var pace = p.hero.st.move * (1.0 + p.buff_value("move") + p.rage * 0.03) * (BAL.SPRINT_SPEED if p.sprinting else 1.0)
+		p.pos = slide(p.pos, move.normalized() * pace * dt, 0.3)
 		p.facing = move.normalized()
 		p.moving = true
+	_bump(p)
+
+func _stamina(p, dt, wants):
+	p.sprinting = wants and not p.winded and p.stamina > 0.0
+	if p.sprinting:
+		p.stamina = max(0.0, p.stamina - dt / BAL.SPRINT_TIME)
+		if p.stamina <= 0.0: p.winded = true
+	else:
+		p.stamina = min(1.0, p.stamina + dt / BAL.SPRINT_REFILL)
+		if p.stamina >= 0.25: p.winded = false
+
+const NPCS = [Vector2(7, 7), Vector2(13, 7), Vector2(6, 12), Vector2(14, 12)]
+
+# bodies are solid: nobody walks through villagers, monsters or bosses.
+# A dodge roll slips past ordinary monsters so you cannot be boxed in.
+func _bump(p):
+	if is_town:
+		for at in NPCS: _keep_out(p, at, 0.75)
+	for e in enemies:
+		if e.state == "leap" or (p.dodge_t > 0.0 and not (e.boss or e.beast)): continue
+		_keep_out(p, e.pos, body_gap(e))
+
+func body_gap(e):
+	return e.r * 0.75 + 0.3
+
+func _keep_out(p, at, gap):
+	var away = p.pos - at
+	var d = away.length()
+	if d >= gap: return
+	if d < 0.01: away = Vector2(0, 1)
+	p.pos = slide(p.pos, away.normalized() * (gap - d), 0.3)
+
+# and monsters stop against hunters instead of standing inside them
+func _make_room(e):
+	for p in players.values():
+		if p.down: continue
+		var away = e.pos - p.pos
+		var d = away.length()
+		var gap = body_gap(e)
+		if d < gap and d > 0.01: e.pos = slide(e.pos, away / d * (gap - d), e.r)
 
 func _update_player(p, dt):
 	var st = p.hero.st
@@ -989,6 +1031,9 @@ func _update_enemy(e, dt):
 			if e.pos.distance_to(o.pos) < e.r + 0.4 and not e.get("struck", false):
 				e.struck = o.dodge_t <= 0.0
 				hurt(o, e.dmg * 1.3, e.el)
+				if e.struck:
+					e.state = "chase"
+					_make_room(e)
 		if e.t <= 0.0 or before.distance_to(e.pos) < 0.02: e.state = "chase"
 		return
 	if e.state == "windup":
@@ -1018,7 +1063,7 @@ func _update_enemy(e, dt):
 		"melee", "brute":
 			if dist < e.r + 0.65:
 				if e.cd <= 0.0:
-					e.state = "melee"; e.t = 0.6 if e.ai == "brute" else 0.35; e.cd = 1.5
+					_windup(e, dir, 0.75 if e.ai == "brute" else 0.55); e.cd = 1.7
 			else: _walk(e, dir * step)
 		"ranged":
 			if dist > 6.5 or not sees(e.pos, tp.pos): _walk(e, dir * step)
@@ -1031,7 +1076,7 @@ func _update_enemy(e, dt):
 				e.state = "windup"; e.t = 0.5; e.dir = dir; e.cd = 3.5
 			elif dist < e.r + 0.65:
 				if e.cd <= 2.0:
-					e.state = "melee"; e.t = 0.3; e.cd = 3.2
+					_windup(e, dir, 0.5); e.cd = 3.2
 			else: _walk(e, dir * step)
 		"leaper":
 			if e.cd <= 0.0 and dist > 2.0 and dist < 7.0 and sees(e.pos, tp.pos):
@@ -1039,7 +1084,7 @@ func _update_enemy(e, dt):
 				_hostile_blast(tp.pos, 1.2, 0.75, e.dmg * 1.3, e.el)
 			elif dist < e.r + 0.65:
 				if e.cd <= 2.2:
-					e.state = "melee"; e.t = 0.3; e.cd = 3.0
+					_windup(e, dir, 0.5); e.cd = 3.0
 			else: _walk(e, dir * step)
 		"caster", "summoner", "healer":
 			if dist > 7.0 or not sees(e.pos, tp.pos): _walk(e, dir * step)
@@ -1051,6 +1096,12 @@ func _update_enemy(e, dt):
 				e.hp = 0
 				enemies.erase(e)
 			else: _walk(e, dir * step)
+
+# a monster draws back before it strikes: step away from the red arc
+func _windup(e, dir, time):
+	e.state = "melee"
+	e.t = time
+	add_fx({"kind": "arc", "pos": e.pos, "dir": dir, "radius": e.r + 1.0, "width": 1.6, "color": Color(1.0, 0.25, 0.2), "t": time, "max": time})
 
 func _support(e, tp, dir):
 	if e.ai == "caster":
@@ -1086,6 +1137,7 @@ func _walk(e, delta):
 			if d.length_squared() < min_d * min_d and d.length_squared() > 0.0001:
 				p = slide(p, d.normalized() * 0.02, e.r)
 	e.pos = p
+	_make_room(e)
 
 func _update_boss(e, dt, dist, dir, tp):
 	var b = D.BOSSES[e.type]
@@ -1105,11 +1157,15 @@ func _update_boss(e, dt, dist, dir, tp):
 		if int(before / 0.09) != int(e.spin / 0.09):
 			for k in 3:
 				_enemy_shot(e.pos, Vector2.from_angle(e.spin * 2.6 + TAU * k / 3.0), 5.5, e.dmg * 0.6, e.el)
-	if dist > e.r + 1.0: e.pos = slide(e.pos, dir * e.speed * dt, e.r)
-	elif e.t <= 0.0:
-		hurt(tp, e.dmg * 0.7, "phys")
-		e.t = 1.3
 	e.t -= dt
+	if e.t > 1.1: pass  # rooted while the blow comes down
+	elif dist > e.r + 0.9:
+		e.pos = slide(e.pos, dir * e.speed * dt, e.r)
+		_make_room(e)
+	elif e.t <= 0.0:
+		_hostile_blast(e.pos + dir * (e.r * 0.75 + 0.5), 1.25, 0.65, e.dmg * 0.8, "phys")
+		add_fx({"kind": "arc", "pos": e.pos, "dir": dir, "radius": e.r + 1.2, "width": 1.8, "color": Color(1.0, 0.25, 0.2), "t": 0.65, "max": 0.65})
+		e.t = 1.75
 	if e.cd > 0.0 or e.spin > 0.0: return
 	var moves = b.moves.duplicate()
 	moves.append_array(e.get("extra", []))

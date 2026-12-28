@@ -1,9 +1,26 @@
-LIFEHUNT  -  Stage 7 (the Hunt, music)
+LIFEHUNT  -  Overhaul, part 1
 
 PLAY (Windows 10/11, 64-bit)
-  Extract everything, then double-click Lifehunt.exe.
+  Extract BOTH downloads into the same folder (Lifehunt.exe and
+  Lifehunt.pck must sit side by side), then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OVERHAUL, PART 1: THE UNDERWORLD
+  New art        The village and Act 1 are now in 3D: new heroes, monsters,
+                 bosses and Greek underworld maps, with animations.
+                 Acts 2 to 5 and the Hunt still use the old 2D art and names.
+  Sprint         Hold Shift. The green bar above the skills is your stamina.
+  Solid bodies   No more walking through villagers, monsters or bosses.
+  No touch harm  Only attacks hurt. Watch for the red arc or circle.
+  Graphics       Esc menu: Graphics Low / Medium / High, and an FPS counter.
+                 If the game stutters, try Medium, then Low.
+
+  WHAT TO CHECK
+    FPS in a busy fight and a boss fight, on High.
+    Whether walking, sprinting, attacks and deaths look right in motion.
+    Anything that is hard to see in the dark.
+  Still to come: new menus and icons, the Norse realm, the other acts, music.
 
 NEW IN STAGE 7
   The Hunt       The endgame. It opens when you defeat the First Hunter at the
@@ -33,7 +50,7 @@ STAGE 5
   16 new bosses (24 in all), 16 Marked Beasts, 12 new monsters.
   Monsters that leap, mark the ground, summon and heal.
   8 new Hearts and 16 new boss relics. Level cap 60.
-  Kill the Rakkhosh King to open Act 2; if you already have, it is open.
+  Kill Thanatos to open Act 2; if you already have, it is open.
 
 STAGE 4
   Stagger         Hits fill the orange bar under a boss's life. When it is
@@ -52,10 +69,10 @@ STAGE 3
                   change how it works; skills take a second Heart at level 12.
                   Bosses you already killed count.
   Living tree (P) Monsters give Blood, Spirit and Bone essence. Spend it to
-                  grow fruit on your class's banyan. Prune it in the village
+                  grow fruit on your class's tree. Prune it in the village
                   to get the essence back.
-  Awakening (U)   Defeat Skondhokata for your first two gifts and the
-                  Rakkhosh King for all four. Each class has 3 Awakenings.
+  Awakening (U)   Defeat Cerberus for your first two gifts and
+                  Thanatos for all four. Each class has 3 Awakenings.
   Test hunter     Choose this when creating a character to start high
                   with every Heart, waypoint, essence and gear.
 
@@ -81,7 +98,7 @@ CO-OP (2 to 4 players, everyone needs this same version)
 CONTROLS
   WASD move          Mouse aim
   Left click attack  Right click, Q, E, R skills (unlock at levels 1, 2, 5, 8)
-  Space dodge roll   1 life flask, 2 mana flask
+  Shift sprint       Space dodge roll    1 life flask, 2 mana flask
   F pick up / use    I inventory     T village portal
   H Hearts           P living tree   U Awakening
   Esc menu           F11 fullscreen

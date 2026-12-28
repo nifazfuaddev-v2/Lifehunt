@@ -12,6 +12,7 @@ var log_lines = []
 var card = {}  # large title across the screen
 var fade = 0.0
 var seen_world = null
+var show_fps = false
 var woken = 0  # id of the boss already announced
 
 func _ready():
@@ -70,6 +71,7 @@ func _orb(c, r, k, color, label):
 	_text(c + Vector2(0, 5), label, Color.WHITE, 14)
 
 func _draw():
+	if show_fps: _text(Vector2(size.x / 2, 66), "%d fps" % Engine.get_frames_per_second(), Color(0.8, 1.0, 0.8), 14)
 	var w = game.world
 	if w == null or game.hero == null or w.local == null: return
 	var h = game.hero
@@ -108,6 +110,11 @@ func _draw():
 				draw_rect(Rect2(r.position, Vector2(60, 56)), Color(0, 0, 0, 0.88))
 				_text(r.get_center() + Vector2(0, 5), "%.1f" % me.cds[i], Color.WHITE, 16)
 		_text(Vector2(r.get_center().x, r.end.y + 14), keys[i], Color(0.75, 0.72, 0.6), 12)
+	# stamina for sprinting (Shift)
+	var bar = Rect2(x0, sz.y - 90, 324, 6)
+	draw_rect(bar, Color(0, 0, 0, 0.8))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * me.stamina, 6)), Color(0.55, 0.3, 0.25) if me.winded else Color(0.6, 0.75, 0.3))
+	_text(Vector2(x0 - 34, sz.y - 84), "Shift", Color(0.75, 0.72, 0.6), 12)
 	# flasks
 	for i in 2:
 		var p = Vector2(160 + i * 40, sz.y - 68)

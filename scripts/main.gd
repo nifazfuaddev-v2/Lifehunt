@@ -20,7 +20,7 @@ const Music = preload("res://scripts/music.gd")
 const Settings = preload("res://scripts/settings.gd")
 const H = preload("res://scripts/hunt.gd")
 
-const VERSION = 7  # both sides must match
+const VERSION = 8  # both sides must match
 
 var hero = null
 var world = null
@@ -84,7 +84,7 @@ func new_character(cls, name, slot, test_hunter = 0):
 		hud.add_message("Test hunter ready: press H for Hearts, P for your tree, U to Awaken", Color(1, 0.9, 0.6))
 	else:
 		enter("saltshore")
-		hud.add_message("Hunt down the Mechho Bhoot at the far end of the island", Color(1, 0.9, 0.6))
+		hud.add_message("Hunt down the Shore Tyrant at the far end of the river bank", Color(1, 0.9, 0.6))
 	_save()
 
 func load_hero(slot):
@@ -549,15 +549,15 @@ func _process(dt):
 	# a solo game pauses while a menu is open; a shared one keeps running
 	if menus.visible and not net.active(): return
 	dt = min(dt, 0.05)
-	step(dt, _move_dir(), _held_buttons(), view.mouse_world())
+	step(dt, _move_dir(), _held_buttons(), view.mouse_world(), not menus.visible and Input.is_physical_key_pressed(KEY_SHIFT))
 	autosave += dt
 	if autosave > 20.0:
 		autosave = 0.0
 		_save()
 
-func step(dt, move, held, aim):
+func step(dt, move, held, aim, sprint = false):
 	var me = world.local
-	world.move_player(me, dt, move)
+	world.move_player(me, dt, move, sprint)
 	send_timer += dt
 	if is_client():
 		world.tick_visuals(dt)

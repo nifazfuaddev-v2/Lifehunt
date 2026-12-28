@@ -10,6 +10,11 @@ const XP_ABOVE = 0.18       # experience lost per level you are above the area (
 const XP_BELOW = 0.2        # experience gained per level you are below it
 const ESSENCE = 1.0
 
+# sprinting (hold Shift)
+const SPRINT_SPEED = 1.55
+const SPRINT_TIME = 4.0    # seconds of sprint from a full bar
+const SPRINT_REFILL = 5.0  # seconds to fill it again
+
 # the Hunt (endgame)
 const HUNT_QUARRY_LIFE = 600000.0  # life of a quarry at level 57, before night and level
 const MOONSILVER = 1.0

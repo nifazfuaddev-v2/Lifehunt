@@ -43,7 +43,7 @@ static func make_mirror(msg, hero):
 	w.area_id = msg.id
 	w.is_town = msg.id == "town"
 	w.contract = msg.get("contract", {})
-	w.area = H.area_for(w.contract) if msg.id == "hunt" else D.AREAS[msg.id] if D.AREAS.has(msg.id) else {"name": "Dighi Village", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
+	w.area = H.area_for(w.contract) if msg.id == "hunt" else D.AREAS[msg.id] if D.AREAS.has(msg.id) else {"name": "Ferry Camp", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
 	w.W = msg.W; w.H = msg.H; w.grid = msg.grid; w.rooms = msg.rooms; w.props = msg.props
 	var p = Player.new()
 	p.setup(msg.you, hero)

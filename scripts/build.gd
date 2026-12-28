@@ -87,8 +87,8 @@ const TREES = {
 }
 
 # ---------- Awakenings ----------
-# Three per class. Killing Skondhokata lets you choose one and take two of its
-# four gifts; killing the Rakkhosh king grants all four.
+# Three per class. Killing Cerberus lets you choose one and take two of its
+# four gifts; killing the Thanatos grants all four.
 const AWAKENINGS = {
 	"Warlord": {"cls": "reaver", "nodes": [
 		["Rallying Cry", "Buffs last 60% longer and give 25% more damage.", {"buff_dur": 60, "buff_power": 25}],

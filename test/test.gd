@@ -23,6 +23,11 @@ func _ready():
 		DirAccess.remove_absolute(Hero.path(0))
 		get_tree().quit()
 		return
+	if "overhaul" in OS.get_cmdline_user_args():
+		overhaul1()
+		DirAccess.remove_absolute(Hero.path(0))
+		get_tree().quit()
+		return
 	if "balance" in OS.get_cmdline_user_args():
 		balance()
 		get_tree().quit()
@@ -518,3 +523,39 @@ func stage7(shots = false):
 	if shots: await shot("s7_pause")
 	g.menus.close()
 	print("stage 7 ok")
+
+func overhaul1():
+	g.new_character("warden", "", 0)
+	g.enter("town")
+	var w = g.world
+	var me = w.local
+	# villagers are solid
+	me.pos = Vector2(5, 7)
+	for i in 80: w.move_player(me, 0.033, Vector2(1, 0))
+	assert(me.pos.x < 6.5, "npc blocks")
+	# sprint is faster, runs dry, and refills
+	me.pos = Vector2(4, 10); me.stamina = 1.0
+	w.move_player(me, 0.2, Vector2(1, 0))
+	var walk = me.pos.x - 4.0
+	me.pos = Vector2(4, 10)
+	w.move_player(me, 0.2, Vector2(1, 0), true)
+	assert(me.pos.x - 4.0 > walk * 1.4, "sprint")
+	for i in 200: w.move_player(me, 0.033, Vector2(0.001, 1) if i < 100 else Vector2(-0.001, -1), true)
+	assert(me.winded or me.stamina < 0.3, "runs dry")
+	for i in 200: w.move_player(me, 0.033, Vector2.ZERO)
+	assert(me.stamina == 1.0 and not me.winded, "refills")
+	# bosses are solid, and touching one does not hurt
+	g.enter("saltshore")
+	w = g.world; me = w.local
+	var b = w.boss
+	w.enemies = [b]; w.props = []
+	me.pos = b.pos + Vector2(-3, 0)
+	for i in 90: w.move_player(me, 0.033, Vector2(1, 0))
+	assert(me.pos.distance_to(b.pos) >= w.body_gap(b) - 0.05, "boss blocks")
+	b.state = "chase"; b.cd = 99.0; b.t = 0.0
+	var life = me.life
+	w.update(0.033)
+	assert(me.life >= life and w.zones.size() == 1, "swing is telegraphed")
+	for i in 30: w.update(0.033)
+	assert(me.life < life, "and lands if you stay")
+	print("overhaul 1 ok")

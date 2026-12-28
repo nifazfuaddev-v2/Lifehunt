@@ -1,0 +1,757 @@
+extends Node3D
+# The 3D picture of the world, for the areas that have been rebuilt (town and Act 1).
+# world.gd works in tiles; one tile is TILE metres here.
+
+const D = preload("res://scripts/data.gd")
+const M = preload("res://scripts/mats.gd")
+const Actor = preload("res://scripts/actor.gd")
+const World = preload("res://scripts/world.gd")
+const Hero = preload("res://scripts/hero.gd")
+const TILE = 1.2
+const ELEV = 41.0
+const DIST = 34.0
+
+const FOES = {"wretch": ["shade_foe", 0, 1.0], "crab": ["crab", 1, 0.68], "spitter": ["toad", 1, 0.95], "hound": ["hound", 1, 0.82],
+	"bloat": ["plague", 0, 1.0], "skeleton": ["skeleton", 0, 1.0], "brute": ["cyclops", 0, 0.86], "acolyte": ["priestess", 0, 0.98], "wisp": ["", 2, 1.0]}
+const BOSS_MODELS = {"gorm": ["karkinos", 1, 1.0], "leech": ["echidna", 0, 1.35], "magistrate": ["cerberus", 1, 1.4], "glutton": ["polyphemus", 0, 1.45],
+	"osric": ["strategos", 0, 1.45], "thornmaw": ["minotaur", 0, 1.3], "vell": ["medusa", 0, 1.35], "maelor": ["thanatos", 0, 1.3]}
+const WEAPON_UP = {"sword": Vector3(0, 0.45, 0.9), "dagger": Vector3(0, 0.2, 1), "axe": Vector3(0, 0.75, 0.65), "mace": Vector3(0, 0.7, 0.7),
+	"claw": Vector3(0, -0.35, 1), "spear": Vector3(0, 1, 0.25), "bow": Vector3(0, 1, 0.1), "wand": Vector3(0, 0.6, 0.8), "staff": Vector3(0, 1, 0.08)}
+# floor material, floor tint, wall tint, fill light colour, brazier colour, river colour
+const LOOKS = {
+	"town": ["earth", "8a7864", "a89880", "7484b0", "ff9440", "0c2a30"],
+	"saltshore": ["earth", "77766a", "8a8c88", "6c8cb8", "ff9440", "0e4a48"],
+	"reedmire": ["earth", "5c6a4c", "6f7a62", "6a9a86", "c8e070", "1c4420"],
+	"gallows": ["flag", "8a7a6c", "8a7868", "7a78a0", "ff7a30", "501808"],
+	"cellar": ["flag", "68707a", "788088", "5c78b0", "70b0ff", "102840"],
+	"barrows": ["earth", "7a7670", "9a948a", "7084b0", "90c8ff", "183848"],
+	"thornwood": ["flag", "70705c", "847c68", "607898", "ff8c38", "203010"],
+	"chapel": ["flag", "7c7c98", "8c88a8", "7874c0", "b478ff", "241048"],
+	"keep": ["flag", "645c6c", "6c6478", "8070b0", "ff5838", "400a14"],
+}
+
+static func covers(world) -> bool:
+	return world != null and (world.is_town or LOOKS.has(world.area_id))
+
+var quality := 2
+var built = null          # the world the scenery belongs to
+var camera: Camera3D
+var env: Environment
+var sun: DirectionalLight3D
+var lantern: OmniLight3D
+var scenery: Node3D
+var actors := {}          # key -> Actor
+var corpses := []
+var fires := []           # OmniLight3D of braziers
+var pool := {}            # immediate-mode shapes: kind -> [nodes, used]
+var dyn: Node3D
+var meshes := {}
+var focus := Vector3.ZERO
+var marker_shader: Shader
+var flame_shader: Shader
+var overlays := {}
+var was_dodging := {}
+
+func _ready():
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("05060a")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 4.0
+	env.ssao_radius = 0.6
+	env.ssao_intensity = 3.0
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.04
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.05
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, -20, 0)
+	sun.light_energy = 1.8
+	sun.directional_shadow_max_distance = 70
+	add_child(sun)
+	lantern = OmniLight3D.new()
+	lantern.light_color = Color(1.0, 0.84, 0.66)
+	lantern.light_energy = 3.0
+	lantern.omni_range = 9.0
+	add_child(lantern)
+	camera = Camera3D.new()
+	camera.fov = 20
+	camera.near = 2.0
+	camera.far = 140.0
+	add_child(camera)
+	dyn = Node3D.new()
+	add_child(dyn)
+	marker_shader = Shader.new()
+	marker_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 color : source_color;
+uniform float inner = 0.0;   // hole, as a share of the radius
+uniform float fill = 1.0;    // strength of the middle
+uniform float edge = 0.0;    // bright rim
+uniform float from_a = 0.0;  // only the slice from_a .. from_a + span
+uniform float span = 6.2832;
+void fragment(){
+	vec2 p = UV*2.0-1.0;
+	float r = length(p);
+	if (r > 1.0 || r < inner) discard;
+	float a = mod(atan(p.y, p.x) - from_a, 6.2832);
+	if (a > span) discard;
+	float rim = smoothstep(0.88, 0.98, r) * edge;
+	ALBEDO = color.rgb;
+	ALPHA = clamp(color.a * fill + rim, 0.0, 1.0);
+}
+"""
+	flame_shader = Shader.new()
+	flame_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec3 color : source_color = vec3(1.0, 0.55, 0.2);
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void vertex(){
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0]*length(MODEL_MATRIX[0].xyz), INV_VIEW_MATRIX[1]*length(MODEL_MATRIX[1].xyz), INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment(){
+	float seed = NODE_POSITION_WORLD.x*7.3 + NODE_POSITION_WORLD.z*3.1;
+	float y = 1.0-UV.y; float x = UV.x-0.5;
+	float w = n(vec2(x*7.0+seed, y*5.0-TIME*4.0))*0.6 + n(vec2(x*15.0, y*11.0-TIME*7.0+seed))*0.4;
+	x += (w-0.5)*0.35*y;
+	float wide = 0.36*(1.0-pow(y,1.4))*smoothstep(0.0,0.22,y)+0.001;
+	float a = smoothstep(1.0,0.1,abs(x)/wide) * smoothstep(1.0,0.45,y) * (0.45+w);
+	ALBEDO = mix(color*0.8, vec3(1.0,0.85,0.55), clamp(a*(1.0-y)*0.9,0.0,1.0))*a*2.4;
+}
+"""
+	apply_quality(quality)
+
+func apply_quality(q: int):
+	quality = q
+	if env == null: return
+	env.ssao_enabled = q >= 2
+	env.glow_enabled = q >= 1
+	sun.shadow_enabled = q >= 1
+	var vp = get_viewport()
+	vp.msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.scaling_3d_scale = 0.7 if q == 0 else 1.0
+
+func at(p: Vector2, y := 0.0) -> Vector3:
+	return Vector3(p.x * TILE, y, p.y * TILE)
+
+func project(p: Vector2, y := 0.0) -> Vector2:
+	return camera.unproject_position(at(p, y))
+
+func mouse_world() -> Vector2:
+	var m = get_viewport().get_mouse_position()
+	var from = camera.project_ray_origin(m)
+	var dir = camera.project_ray_normal(m)
+	if abs(dir.y) < 0.001: return Vector2.ZERO
+	var hit = from + dir * ((0.9 - from.y) / dir.y)  # aim at chest height
+	return Vector2(hit.x, hit.z) / TILE
+
+func clear():
+	if scenery: scenery.queue_free()
+	scenery = null
+	built = null
+	for a in actors.values(): a.queue_free()
+	for c in corpses: c.queue_free()
+	actors = {}
+	corpses = []
+	fires = []
+	for k in pool:
+		for n in pool[k][0]: n.visible = false
+		pool[k][1] = 0
+
+# ------------------------------------------------------------------ scenery
+func prop_mesh(n: String, tints := {}) -> Mesh:
+	var key = n + str(tints)
+	if meshes.has(key): return meshes[key]
+	var scn = Actor.scene(n)
+	var mi = _find_mesh(scn)
+	var mesh: Mesh = mi.mesh.duplicate()
+	var lib = M.all()
+	for i in mesh.get_surface_count():
+		var src = mesh.surface_get_material(i)
+		var k: String = src.resource_name if src else ""
+		if lib.has(k):
+			var m = lib[k]
+			if tints.has(k):
+				m = m.duplicate()
+				m.albedo_color = Color(tints[k])
+			mesh.surface_set_material(i, m)
+	scn.free()
+	meshes[key] = mesh
+	return mesh
+
+func _find_mesh(n):
+	if n is MeshInstance3D: return n
+	for c in n.get_children():
+		var f = _find_mesh(c)
+		if f: return f
+	return null
+
+func _place(n: String, pos: Vector3, yaw := 0.0, s := 1.0, tints := {}) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = prop_mesh(n, tints)
+	mi.position = pos
+	mi.rotation.y = yaw
+	mi.scale = Vector3.ONE * s
+	scenery.add_child(mi)
+	return mi
+
+func _flame(parent: Node3D, pos: Vector3, size: float, color: Color):
+	var m := ShaderMaterial.new()
+	m.shader = flame_shader
+	m.set_shader_parameter("color", color)
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size * 1.5)
+	q.center_offset = Vector3(0, size * 0.55, 0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+func _brazier(pos: Vector3, color: Color):
+	_place("brazier", pos, randf() * TAU)
+	_flame(scenery, pos + Vector3(0, 1.17, 0), 0.62, color)
+	_flame(scenery, pos + Vector3(0.1, 1.17, 0.06), 0.42, color)
+	var l := OmniLight3D.new()
+	l.position = pos + Vector3(0, 1.8, 0)
+	l.light_color = color
+	l.light_energy = 3.6
+	l.omni_range = 9.0
+	l.omni_attenuation = 1.3
+	l.set_meta("phase", randf() * 20.0)
+	scenery.add_child(l)
+	fires.append(l)
+
+func _floor(x, y, w) -> bool:
+	return x >= 0 and y >= 0 and x < w.W and y < w.H and w.grid[y * w.W + x] == 1
+
+func build(world):
+	clear()
+	built = world
+	scenery = Node3D.new()
+	add_child(scenery)
+	var look = LOOKS["town" if world.is_town else world.area_id]
+	env.ambient_light_color = Color(look[3])
+	env.ambient_light_energy = 1.45
+	sun.light_color = Color(look[3]).lightened(0.3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(world.grid)
+	# ground, only where one can walk
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for y in world.H:
+		for x in world.W:
+			if not _floor(x, y, world): continue
+			var c = [Vector3(x, 0, y), Vector3(x + 1, 0, y), Vector3(x + 1, 0, y + 1), Vector3(x, 0, y + 1)]
+			for i in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.set_tangent(Plane(1, 0, 0, 1))
+				st.set_uv(Vector2(c[i].x, c[i].z) * TILE)
+				st.add_vertex(c[i] * TILE)
+	var ground := MeshInstance3D.new()
+	ground.mesh = st.commit()
+	var gm: StandardMaterial3D = M.all()[look[0]].duplicate()
+	gm.albedo_color = Color(look[1])
+	gm.uv1_scale = Vector3.ONE * (0.28 if look[0] == "flag" else 0.22)
+	ground.material_override = gm
+	scenery.add_child(ground)
+	# the river of the dead, far below
+	var river := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(world.W, world.H) * TILE * 2.0
+	river.mesh = pm
+	river.position = Vector3(world.W * 0.5 * TILE, -5.0, world.H * 0.5 * TILE)
+	var rs := Shader.new()
+	rs.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 color : source_color;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void fragment(){
+	vec2 p = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xz*0.22;
+	float a = n(p+vec2(TIME*0.12,0.0)+n(p*1.7-TIME*0.07)*1.8);
+	ALBEDO = color*(0.04+0.4*pow(1.0-abs(a-0.5)*2.0, 6.0));
+}
+"""
+	var rm := ShaderMaterial.new()
+	rm.shader = rs
+	rm.set_shader_parameter("color", Color(look[5]))
+	river.material_override = rm
+	scenery.add_child(river)
+	# walls: tall behind the ground, low where they would hide it
+	var tints = {"stone": look[2], "stone_dark": Color(look[2]).darkened(0.4).to_html(false)}
+	var lists := {}
+	var cover := []
+	for y in world.H:
+		for x in world.W:
+			if _floor(x, y, world): continue
+			var near = false
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					if _floor(x + dx, y + dy, world): near = true
+			if not near: continue
+			var inside = (_floor(x - 1, y, world) or _floor(x - 2, y, world)) and (_floor(x + 1, y, world) or _floor(x + 2, y, world)) \
+				and (_floor(x, y - 1, world) or _floor(x, y - 2, world)) and (_floor(x, y + 1, world) or _floor(x, y + 2, world))
+			var front = _floor(x - 1, y, world) or _floor(x, y - 1, world) or _floor(x - 1, y - 1, world)
+			var n = "cell_low%d" % rng.randi_range(0, 1) if front or inside else "cell_wall%d" % rng.randi_range(0, 2)
+			if inside: cover.append(Vector2i(x, y))
+			var t = Transform3D(Basis(Vector3.UP, rng.randi_range(0, 3) * PI * 0.5), at(Vector2(x + 0.5, y + 0.5)))
+			if not lists.has(n): lists[n] = []
+			lists[n].append(t)
+	for n in lists:
+		# in chunks, so the camera can skip what it cannot see
+		var chunks := {}
+		for t in lists[n]:
+			var key = Vector2i(int(t.origin.x / 14.0), int(t.origin.z / 14.0))
+			if not chunks.has(key): chunks[key] = []
+			chunks[key].append(t)
+		for key in chunks:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = prop_mesh(n, tints)
+			mm.instance_count = chunks[key].size()
+			for i in chunks[key].size(): mm.set_instance_transform(i, chunks[key][i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			scenery.add_child(mmi)
+	for c in cover:
+		if (c.x + c.y) % 2 == 0: _place("column_c" if (c.x % 4) < 2 else "column_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.45), rng.randf() * TAU, 0.85)
+	var fire = Color(look[4])
+	var free = func(p: Vector2): return not world.solid(p)
+	for ri in world.rooms.size():
+		var r: Rect2i = world.rooms[ri]
+		var a = Vector2(r.position) + Vector2(0.6, 0.6)
+		var b = Vector2(r.end) - Vector2(0.6, 0.6)
+		for q in [a, Vector2(b.x, a.y), Vector2(a.x, b.y), b]:
+			if free.call(q) and (not world.is_town or true): _brazier(at(q), fire)
+		# things standing along the two far walls
+		var x = a.x + 2.0
+		while x < b.x - 1.0:
+			var q = Vector2(x, r.position.y - 0.45)
+			if world.solid(q) and free.call(q + Vector2(0, 1.0)):
+				var pick = rng.randf()
+				var stand = at(Vector2(x, r.position.y + 0.3))
+				if pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_b", stand, rng.randf() * TAU, 0.9)
+				elif pick < 0.42: _place("banner", at(Vector2(x, r.position.y + 0.12)), 0.0)
+				elif pick < 0.52: _place("urns" if rng.randf() < 0.5 else "urns2", stand, rng.randf() * TAU)
+			x += 2.6
+		var y = a.y + 2.0
+		while y < b.y - 1.0:
+			var q = Vector2(r.position.x - 0.45, y)
+			if world.solid(q) and free.call(q + Vector2(1.0, 0)):
+				var pick = rng.randf()
+				var stand = at(Vector2(r.position.x + 0.3, y))
+				if pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_c", stand, rng.randf() * TAU, 0.9)
+				elif pick < 0.42: _place("banner", at(Vector2(r.position.x + 0.12, y)), PI * 0.5)
+				elif pick < 0.5: _place("statue", stand, PI * 0.35, 0.95)
+				elif pick < 0.56: _place("chest", stand, PI * 0.5)
+			y += 2.6
+		# litter
+		var count = int(r.size.x * r.size.y / 7.0)
+		for i in count:
+			var q = Vector2(rng.randf_range(a.x, b.x), rng.randf_range(a.y, b.y))
+			if not free.call(q): continue
+			var pick = rng.randf()
+			var yaw = rng.randf() * TAU
+			if pick < 0.45: _place("slabs" if rng.randf() < 0.5 else "slabs2", at(q), yaw)
+			elif pick < 0.75: _place("tuft", at(q), yaw, rng.randf_range(0.5, 1.0))
+			elif pick < 0.84 and not world.is_town: _place("bones" if rng.randf() < 0.5 else "bones2", at(q), yaw, 0.8)
+			elif pick < 0.92:
+				var edge = Vector2(a.x if rng.randf() < 0.5 else b.x, q.y)
+				_place("rubble" if rng.randf() < 0.5 else "rubble2", at(edge), yaw, 0.75)
+		if not world.is_town and ri == world.rooms.size() - 1:  # the lair
+			_place("altar", at(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 1.2)), 0.0)
+			for i in [-1, 1]: _brazier(at(Vector2(r.position.x + r.size.x * 0.5 + i * 2.6, r.position.y + 1.4)), fire)
+	if world.is_town:
+		_brazier(at(Vector2(10, 10)), fire)
+		_place("altar", at(Vector2(10, 4.2)), 0.0)
+		_place("column", at(Vector2(8, 3.8)), 0.4)
+		_place("column_b", at(Vector2(12, 3.8)), 1.4)
+		_place("tree", at(Vector2(4.2, 4.4)), 0.3, 1.1)
+		_place("statue", at(Vector2(15.6, 4.4)), -0.3)
+		_place("urns", at(Vector2(6.2, 6.4)), 1.0)
+		_place("chest", at(Vector2(7.9, 6.3)), 0.7)
+		_place("column_c", at(Vector2(13, 6.6), 0.0), 0.0, 1.0)
+		_brazier(at(Vector2(14.9, 12)), Color("ff5030"))
+		_place("rubble", at(Vector2(5.0, 12.6)), 0.0)
+
+# ------------------------------------------------------------------ immediate shapes
+func _take(kind: String, make: Callable) -> Node3D:
+	if not pool.has(kind): pool[kind] = [[], 0]
+	var p = pool[kind]
+	if p[1] >= p[0].size():
+		var n = make.call()
+		dyn.add_child(n)
+		p[0].append(n)
+	var n = p[0][p[1]]
+	p[1] += 1
+	n.visible = true
+	return n
+
+func _new_marker():
+	var mi := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(2, 2)
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = marker_shader
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+# a flat circle, ring or slice on the ground, radius in tiles
+func mark(p: Vector2, radius: float, color: Color, inner := 0.0, fill := 1.0, edge := 0.0, from := 0.0, span := TAU, lift := 0.04):
+	var n = _take("mark", _new_marker)
+	n.position = at(p, lift + pool.mark[1] * 0.0003)
+	n.scale = Vector3(radius * TILE, 1, radius * TILE)
+	var m = n.material_override
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("inner", inner)
+	m.set_shader_parameter("fill", fill)
+	m.set_shader_parameter("edge", edge)
+	m.set_shader_parameter("from_a", fposmod(from, TAU))
+	m.set_shader_parameter("span", span)
+
+var glows := {}
+func glow_mat(c: Color, e := 2.5) -> StandardMaterial3D:
+	var key = c.to_html() + str(e)
+	if not glows.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(c.r * e, c.g * e, c.b * e, c.a)
+		if c.a < 1.0: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glows[key] = m
+	return glows[key]
+
+var unit_ball: SphereMesh
+var unit_box: BoxMesh
+func _new_shape(mesh):
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+func orb(pos: Vector3, r: float, c: Color, e := 2.5, stretch := Vector3.ONE, facing := 0.0):
+	if unit_ball == null:
+		unit_ball = SphereMesh.new()
+		unit_ball.radius = 1.0; unit_ball.height = 2.0; unit_ball.radial_segments = 10; unit_ball.rings = 5
+	var n = _take("orb", func(): return _new_shape(unit_ball))
+	n.position = pos
+	n.rotation = Vector3(0, facing, 0)
+	n.scale = stretch * r
+	n.material_override = glow_mat(c, e)
+
+func line(a: Vector3, b: Vector3, w: float, c: Color):
+	if unit_box == null:
+		unit_box = BoxMesh.new()
+		unit_box.size = Vector3.ONE
+	if a.distance_to(b) < 0.01: return
+	var n = _take("line", func(): return _new_shape(unit_box))
+	var z = (b - a).normalized()
+	var x = z.cross(Vector3.UP).normalized() if abs(z.y) < 0.99 else Vector3.RIGHT
+	n.transform = Transform3D(Basis(x * w, x.cross(z) * w, z * a.distance_to(b)), (a + b) * 0.5)
+	n.material_override = glow_mat(c)
+
+func lamp(pos: Vector3, c: Color, e: float, rng_: float):
+	if quality == 0 and pool.has("lamp") and pool.lamp[1] >= 6: return
+	if pool.has("lamp") and pool.lamp[1] >= 16: return
+	var n = _take("lamp", func(): return OmniLight3D.new())
+	n.position = pos
+	n.light_color = c
+	n.light_energy = e
+	n.omni_range = rng_
+
+# ------------------------------------------------------------------ characters
+func _overlay(key: String, c: Color) -> Material:
+	if not overlays.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.albedo_color = c
+		overlays[key] = m
+	return overlays[key]
+
+func _actor(key, model: String, kind: int, s: float) -> Actor:
+	var a = actors.get(key)
+	if a == null:
+		a = Actor.new()
+		add_child(a)
+		a.setup(model, kind, s)
+		a.set_meta("model", model)
+		actors[key] = a
+	return a
+
+func _hero(p, world, dt):
+	var key = "p%d" % p.id
+	var cls = p.hero.cls
+	if actors.has(key) and actors[key].get_meta("model") != cls:
+		actors[key].queue_free(); actors.erase(key)
+	var a = _actor(key, cls, Actor.HUMAN, 1.0)
+	var wt = p.hero.gear.weapon.type
+	var shield = p.hero.gear.has("shield") or cls == "warden"
+	var want = wt + str(shield)
+	if a.weapon_key != want:
+		a.weapon_key = want
+		a.disarm()
+		var hand = "grip_l" if wt == "bow" else "grip_r"
+		a.equip("w_" + wt, hand, WEAPON_UP.get(wt, Vector3(0, 1, 0.2)))
+		if wt in ["claw", "dagger"] and (wt == "claw" or cls == "shade"): a.equip("w_" + wt, "grip_l", WEAPON_UP[wt])
+		if shield and not wt in ["bow", "claw", "staff"]: a.equip("w_shield", "grip_l", Vector3(0, 1, 0), 0.95)
+	a.lying = p.down
+	if p.swing > a.get_meta("swing", 0.0) + 0.05:
+		a.attack_t = 1.0
+		a.attack("bow" if wt == "bow" else "cast" if wt in ["wand", "staff"] else "melee", 0.34)
+	a.set_meta("swing", p.swing)
+	if p.dodge_t > 0.05 and not was_dodging.get(key, false): a.roll()
+	was_dodging[key] = p.dodge_t > 0.05
+	var face = p.facing
+	if p.dodge_t > 0.05 and p == world.local: face = p.dodge_dir
+	a.drive(dt, at(p.pos), face, world.time)
+	var mine = p == world.local
+	mark(p.pos, 0.52, Color(1, 0.9, 0.6, 0.55) if mine else Color(0.4, 1.0, 0.5, 0.7), 0.86)
+	for b in p.buffs: mark(p.pos, 0.68 + 0.05 * sin(world.time * 8), Color(b.color, 0.75), 0.84)
+	return key
+
+func _enemy(e, world, dt):
+	var key = "e%d" % e.id
+	var def = BOSS_MODELS.get(e.type) if e.boss else FOES.get(e.type)
+	if def == null: def = FOES.wretch
+	var base_r = D.BOSSES[e.type].r if e.boss else D.MONSTERS[e.type].r
+	var s = def[2] * clamp(e.r / base_r, 0.8, 1.45)
+	var fresh = not actors.has(key)
+	var a = _actor(key, def[0], def[1], s)
+	if fresh and def[1] == Actor.HUMAN:
+		match e.type:
+			"skeleton": a.equip("w_bow", "grip_l", WEAPON_UP.bow)
+			"brute", "glutton": a.equip("w_club", "grip_r", WEAPON_UP.mace, 1.25)
+			"acolyte": a.equip("w_staff", "grip_r", WEAPON_UP.staff)
+			"osric":
+				a.equip("w_sword", "grip_r", WEAPON_UP.sword, 1.35); a.equip("w_shield_old", "grip_l", Vector3(0, 1, 0), 1.2)
+			"thornmaw": a.equip("w_axe", "grip_r", WEAPON_UP.axe, 1.9)
+			"vell": a.equip("w_bow", "grip_l", WEAPON_UP.bow, 1.3)
+			"maelor": a.equip("w_scythe", "grip_r", WEAPON_UP.staff, 1.3)
+	var near = world.nearest_player(e.pos)
+	var target = near.pos if near != null else world.local.pos
+	var face: Vector2 = e.dir if e.state in ["windup", "charge", "leap"] and e.dir.length() > 0.1 else target - e.pos
+	if e.state == "idle": face = Vector2.ZERO
+	var was = a.get_meta("state", "")
+	if e.state != was:
+		if e.state == "melee": a.attack("slam" if e.boss or e.r > 0.55 else "melee", 0.9 if e.boss else 0.75)
+		if e.state == "windup": a.attack("slam", 1.0)
+		a.set_meta("state", e.state)
+	if e.flash > 0.0 and not a.get_meta("flash", false) and not e.boss: a.hit()
+	a.set_meta("flash", e.flash > 0.0)
+	var lift = 0.0
+	if e.state == "leap": lift = sin(PI * clamp(1.0 - e.get("t", 0.4) / 0.75, 0.0, 1.0)) * 1.8
+	if def[1] == Actor.ORB:
+		a.drive(dt, at(e.pos), face, world.time)
+		var bob = 1.25 + sin(world.time * 4.0 + e.id) * 0.18
+		orb(at(e.pos, bob), 0.16 * s, Color(0.75, 0.55, 1.0), 4.0)
+		orb(at(e.pos, bob), 0.3 * s, Color(0.55, 0.3, 1.0, 0.25), 2.0)
+		for i in 4:
+			var q = world.time * 3.0 + i * TAU / 4
+			orb(at(e.pos, bob + sin(q * 2.0) * 0.12) + Vector3(cos(q), 0, sin(q)) * 0.42 * s, 0.04, Color(0.8, 0.7, 1.0), 3.0)
+		lamp(at(e.pos, bob), Color(0.6, 0.4, 1.0), 1.6, 4.0)
+		a.height = 1.6
+	else:
+		a.drive(dt, at(e.pos, lift), face, world.time)
+	var tint: Material = null
+	if e.flash > 0.0: tint = _overlay("flash", Color(0.55, 0.5, 0.45, 0.5))
+	elif e.frozen > 0.0: tint = _overlay("frozen", Color(0.2, 0.5, 0.8, 0.55))
+	elif e.ail & 1: tint = _overlay("burn", Color(0.7, 0.25, 0.02, 0.35))
+	elif e.ail & 2: tint = _overlay("venom", Color(0.2, 0.55, 0.05, 0.35))
+	elif e.ail & 4: tint = _overlay("chill", Color(0.1, 0.3, 0.6, 0.35))
+	a.tint(tint)
+	if e.boss: mark(e.pos, e.r + 0.25, Color(0.9, 0.1, 0.05, 0.4), 0.94)
+	if e.rare: mark(e.pos, e.r + 0.2, Color(1.0, 0.8, 0.25, 0.8), 0.88)
+	if e.beast: mark(e.pos, e.r + 0.34 + 0.05 * sin(world.time * 6), Color(0.95, 0.25, 0.5, 0.8), 0.9)
+	if e.state in ["windup", "melee"]:
+		mark(e.pos, e.r + 0.35, Color(1, 0.15, 0.1, 0.8), 0.86)
+		if e.state == "windup": line(at(e.pos, 0.06), at(e.pos + e.dir * 7.0, 0.06), 0.09, Color(1, 0.12, 0.08))
+	if e.broken > 0.0:
+		for i in 3:
+			var q = world.time * 5.0 + TAU * i / 3.0
+			orb(at(e.pos, a.height + 0.3) + Vector3(cos(q), 0, sin(q)) * 0.4, 0.06, Color(1.0, 0.85, 0.3))
+	if e.ail & 1:
+		for i in 3: orb(at(e.pos, fposmod(world.time * 1.3 + i * 0.4, 1.4)) + Vector3(sin(world.time * 7 + i * 2) * 0.25, 0, cos(i * 2.0) * 0.25), 0.04, Color(1.0, 0.5, 0.1))
+	a.set_meta("enemy", [e.pos, e.boss])
+	return key
+
+# where the health bar of a monster goes, in screen pixels
+func head_point(e) -> Vector2:
+	var a = actors.get("e%d" % e.id)
+	var h = a.height if a else 1.8
+	if a and a.kind == Actor.BEAST: h = 0.8 + e.r * 1.2
+	return project(e.pos, h + 0.25)
+
+func _npc(key: String, model: String, p: Vector2, world, dt, face: Vector2):
+	var a = _actor(key, model, Actor.HUMAN, 1.0)
+	a.drive(dt, at(p), face, world.time)
+	mark(p, 0.55, Color(1.0, 0.8, 0.4, 0.45), 0.86)
+	return key
+
+func sync(world, dt: float, shake: float):
+	if built != world: build(world)
+	var me = world.local
+	focus = at(me.pos, 0.6)
+	var e = deg_to_rad(ELEV)
+	var a = deg_to_rad(45.0)
+	camera.position = focus + Vector3(sin(a) * cos(e), sin(e), cos(a) * cos(e)) * DIST
+	camera.look_at(focus)
+	if shake > 0: camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.6
+	lantern.position = focus + Vector3(0.6, 2.4, 1.6)
+	for k in pool: pool[k][1] = 0
+	# firelight: every fire flickers, only the closest throw shadows
+	var order = []
+	for l in fires:
+		var d = l.position.distance_to(focus)
+		l.visible = d < 34.0
+		l.shadow_enabled = false
+		if l.visible:
+			var t = world.time * 9.0 + l.get_meta("phase")
+			l.light_energy = 3.6 + sin(t) * 0.3 + sin(t * 2.7) * 0.2
+			order.append([d, l])
+	order.sort_custom(func(x, y): return x[0] < y[0])
+	for i in min(order.size(), [0, 2, 4][quality]): order[i][1].shadow_enabled = true
+
+	var alive := {}
+	for p in world.players.values(): alive[_hero(p, world, dt)] = true
+	for en in world.enemies: alive[_enemy(en, world, dt)] = true
+	if world.is_town:
+		alive[_npc("n_vendor", "merchant", Vector2(7, 7), world, dt, me.pos - Vector2(7, 7))] = true
+		alive[_npc("n_smith", "smith", Vector2(6, 12), world, dt, me.pos - Vector2(6, 12))] = true
+		var w = Vector2(13, 7)  # waypoint stone
+		mark(w, 1.1 + 0.05 * sin(world.time * 2), Color(0.3, 0.7, 1.0, 0.7), 0.82)
+		orb(at(w, 2.0 + sin(world.time * 2) * 0.12), 0.2, Color(0.2, 0.55, 1.0), 1.6)
+		lamp(at(w, 2.0), Color(0.35, 0.65, 1.0), 2.0, 5.0)
+		mark(Vector2(14, 12), 1.0, Color(0.9, 0.15, 0.1, 0.6), 0.84)
+	for key in actors.keys():
+		if alive.has(key): continue
+		var act = actors[key]
+		actors.erase(key)
+		var info = act.get_meta("enemy") if act.has_meta("enemy") else null
+		if info != null and info[0].distance_to(me.pos) < 18.0:  # it died here
+			act.die()
+			act.tint(null)
+			corpses.append(act)
+		else:
+			act.queue_free()
+	for c in corpses.duplicate():
+		c.drive(dt, c.position, Vector2.ZERO, world.time)
+		if c.dead_t > 3.0: c.position.y = -(c.dead_t - 3.0) * 0.5
+		if c.dead_t > 4.5 or corpses.size() > 24:
+			corpses.erase(c)
+			c.queue_free()
+	if world.portal != null:
+		var q = world.portal
+		mark(q, 0.9, Color(0.55, 0.35, 1.0, 0.5), 0.0, 0.5, 0.8)
+		for i in 18:
+			var t = world.time * 2.2 + i * TAU / 18
+			orb(at(q, 1.1) + Vector3(cos(t) * 0.55, sin(t) * 0.9, -cos(t) * 0.55) * 0.9, 0.07, Color(0.6, 0.4, 1.0), 3.0)
+		lamp(at(q, 1.3), Color(0.55, 0.35, 1.0), 2.4, 6.0)
+	for z in world.zones: _zone(z, world)
+	for f in world.fx: _fx(f, world)
+	for s in world.shots:
+		var c = D.ELEMENT_COLORS[s.el]
+		if s.hostile: c = c.lerp(Color(1.0, 0.15, 0.1), 0.45)
+		var r = max(0.07, s.r * 0.42)
+		var yaw = atan2(s.vel.x, s.vel.y)
+		var head = at(s.pos, 1.0)
+		var back = Vector3(s.vel.x, 0, s.vel.y).normalized()
+		orb(head, r, c, 3.0, Vector3(1, 1, 2.2), yaw)
+		orb(head - back * r * 3.0, r * 0.65, Color(c, 0.5), 2.0, Vector3(1, 1, 2.0), yaw)
+		if s.el != "phys": lamp(head, c, 1.0, 3.0)
+	for d in world.drops:
+		var c = Color(1.0, 0.82, 0.3) if d.has("gold") else Color(0.5, 1.0, 0.75) if d.item.slot == "charm" else Hero.RARITY_COLORS[d.item.rarity]
+		var bob = 0.3 + sin(world.time * 3.0 + d.pos.x) * 0.07
+		orb(at(d.pos, bob), 0.11, c, 2.5, Vector3(1, 1.4, 1), world.time * 2.0)
+		mark(d.pos, 0.38, Color(c, 0.55), 0.7)
+		line(at(d.pos, bob + 0.2), at(d.pos, bob + 1.3), 0.025, Color(c, 0.6))
+	for l in world.props:
+		var live = not l.used
+		var c = Color(0.55, 0.8, 1.0) if l.kind == "track" else Color(1.0, 0.7, 0.25)
+		mark(l.pos, 0.7, Color(c, 0.5 if live else 0.15), 0.8)
+		if live:
+			orb(at(l.pos, 0.7 + sin(world.time * 2.5) * 0.1), 0.14, c, 3.5)
+			lamp(at(l.pos, 1.2), c, 1.8, 4.5)
+	for k in pool:
+		var p = pool[k]
+		for i in range(p[1], p[0].size()): p[0][i].visible = false
+
+func _zone(z, world):
+	var c = D.ELEMENT_COLORS[z.el]
+	if z.has("totem"):
+		var n = _take("totem", func(): return MeshInstance3D.new())
+		n.mesh = prop_mesh("urns2")
+		n.position = at(z.pos)
+		orb(at(z.pos, 1.4 + sin(world.time * 4) * 0.08), 0.17, c, 3.5)
+		lamp(at(z.pos, 1.5), c, 1.6, 4.0)
+		return
+	if z.hostile: c = c.lerp(Color(1, 0.1, 0.05), 0.55)
+	if z.has("doom"):
+		var k = 1.0 - z.delay / z.total
+		mark(z.pos, z.radius, Color(c, 0.12 + 0.22 * k), 0.0, 1.0, 0.0, 0.0, TAU, 0.05)
+		for q in z.safe:
+			mark(q, World.SAFE_RADIUS, Color(0.2, 1.0, 0.45, 0.6), 0.0, 1.0, 0.4, 0.0, TAU, 0.08)
+			mark(q, World.SAFE_RADIUS * (2.0 - k), Color(0.6, 1.0, 0.7, 0.6), 0.93, 1.0, 0.0, 0.0, TAU, 0.09)
+		return
+	if z.has("wave"):
+		var rad = 1.5 if z.delay > 0 else z.radius
+		mark(z.pos, rad + 0.25, Color(c, 0.9), max(0.0, (rad - 0.25) / (rad + 0.25)), 1.0, 0.0, z.gap + 0.55, TAU - 1.1, 0.1)
+		return
+	if z.delay > 0:  # a warning that fills up
+		var k = 1.0 - z.delay / max(0.01, z.total)
+		mark(z.pos, z.radius, Color(c, 0.9), 0.0, 0.15, 0.7)
+		mark(z.pos, max(0.05, z.radius * k), Color(c, 0.35), 0.0, 1.0, 0.0, 0.0, TAU, 0.06)
+	elif z.has("trap"):
+		orb(at(z.pos, 0.1), 0.14, c, 2.0, Vector3(1, 0.6, 1))
+		mark(z.pos, 0.35, Color(c, 0.6), 0.7)
+	elif not z.has("blast"):
+		mark(z.pos, z.radius, Color(c, 0.9), 0.0, 0.2 + 0.05 * sin(world.time * 9), 0.5)
+		for i in 9:
+			var a = i * 2.4 + world.time
+			var q = z.pos + Vector2(cos(a), sin(a)) * z.radius * fmod(i * 0.37 + world.time * 0.6, 1.0)
+			orb(at(q, fposmod(1.2 - world.time * 1.5 - i * 0.3, 1.2)), 0.05, c, 2.5, Vector3(1, 2.5, 1))
+
+func _fx(f, world):
+	var k = f.t / f.max
+	match f.kind:
+		"ring":
+			mark(f.pos, f.radius * (1.1 - k * 0.7), Color(f.color, k), 0.82, 1.0, 0.0, 0.0, TAU, 0.12)
+		"boom":
+			var r = f.radius * (1.15 - k * 0.4)
+			mark(f.pos, r, Color(f.color, k * 0.6), 0.0, 1.0, 0.0, 0.0, TAU, 0.1)
+			for i in 12:
+				var a = i * 2.4
+				var d = r * TILE * (0.25 + 0.7 * fmod(i * 0.37, 1.0))
+				orb(at(f.pos, (1.0 - k) * (0.6 + fmod(i * 0.23, 0.9))) + Vector3(cos(a) * d, 0, sin(a) * d), 0.13 * k, f.color, 2.5, Vector3(1, 2.2, 1))
+			lamp(at(f.pos, 1.0), f.color, 4.0 * k, f.radius * 2.5)
+		"arc":
+			var a = f.dir.angle()
+			mark(f.pos, f.radius, Color(f.color, k * 0.55), 0.55, 1.0, 0.0, a - f.width / 2, f.width, 0.9)
+		"beam":
+			var a = at(f.a, 1.1); var b = at(f.b, 1.1)
+			var last = a
+			for i in range(1, 7):
+				var q = a.lerp(b, i / 6.0)
+				if i < 6: q += Vector3(randf_range(-.25, .25), randf_range(-.25, .25), randf_range(-.25, .25))
+				line(last, q, 0.07 * k + 0.02, f.color)
+				last = q
+			lamp(b, f.color, 3.0 * k, 4.0)
+		"burst":
+			for i in 10:
+				var a = i * TAU / 10 + float(f.seed % 100)
+				var d = (1.0 - k) * 1.3
+				orb(at(f.pos, 0.9 + sin(k * PI) * 0.6) + Vector3(cos(a), 0, sin(a)) * d, 0.09 * k + 0.02, f.color, 2.0)

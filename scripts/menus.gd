@@ -208,7 +208,7 @@ func open_party():
 
 func open_pause():
 	var v = _start("pause", "Menu" if game.net.active() else "Paused")
-	_label(v, "Move  WASD          Aim  mouse\nAttack  left click     Skills  right click, Q, E, R\nDodge roll  Space     Flasks  1, 2\nPick up / use  F      Inventory  I\nVillage portal  T      Fullscreen  F11")
+	_label(v, "Move  WASD          Aim  mouse\nAttack  left click     Skills  right click, Q, E, R\nSprint  Shift         Dodge roll  Space         Flasks  1, 2\nPick up / use  F      Inventory  I\nVillage portal  T      Fullscreen  F11")
 	_button(v, "Resume", close)
 	_button(v, "Hearts  (H)", open_hearts)
 	_button(v, "Living tree  (P)", open_tree)
@@ -226,6 +226,14 @@ func _sound_buttons(parent, again):
 		game.music.set_level((level + 1) % 5)
 		Settings.save_from(game)
 		again.call(), 140)
+	_button(row, "Graphics: " + ["low", "medium", "high"][game.view.three.quality], func():
+		game.view.three.apply_quality((game.view.three.quality + 1) % 3)
+		Settings.save_from(game)
+		open_pause())
+	_button(row, "FPS: " + ("on" if game.hud.show_fps else "off"), func():
+		game.hud.show_fps = not game.hud.show_fps
+		Settings.save_from(game)
+		open_pause())
 	_button(row, "Sounds: " + ("off" if game.sfx.muted else "on"), func():
 		game.sfx.muted = not game.sfx.muted
 		Settings.save_from(game)
@@ -263,7 +271,7 @@ func open_hunt(want = 0):
 
 func open_ending():
 	var v = _start("ending", "The First Hunter Falls", 0.85)
-	_label(v, "Before there were kings or villages he hunted these lands, and every monster you met was something he left alive.\nNow the drum in Dighi is yours.", Color(0.9, 0.87, 0.8), 16, 560).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(v, "Before there were kings or villages he hunted these lands, and every monster you met was something he left alive.\nNow the drum in the camp is yours.", Color(0.9, 0.87, 0.8), 16, 560).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(v, "THE HUNT IS OPEN", Color(0.75, 0.9, 1.0), 22).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(v, "Beat the Hunt Drum in the village to choose your quarry.", Color(0.8, 0.8, 0.8), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button(v, "Continue", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -335,8 +343,8 @@ func open_awaken():
 	var v = _start("awaken", "Awakening")
 	var h = game.hero
 	var limit = h.gift_limit()
-	var text = "Slay Skondhokata on the Burning Ghat Road to Awaken."
-	if limit == 2: text = "Choose one Awakening and two of its gifts. The Rakkhosh king holds the rest."
+	var text = "Slay Cerberus on the Road of Pyres to Awaken."
+	if limit == 2: text = "Choose one Awakening and two of its gifts. Thanatos holds the rest."
 	if limit == 4: text = "Your power is complete: take all four gifts of one Awakening."
 	_label(v, text, Color(1, 0.85, 0.5), 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row = _row(v)
@@ -476,7 +484,7 @@ var smith_slot = "weapon"
 
 func open_smith(tab = ""):
 	if tab != "": smith_tab = tab
-	var v = _start("smith", "The Smith of Dighi")
+	var v = _start("smith", "The Camp Smith")
 	var h = game.hero
 	var have = []
 	for k in C.PARTS: have.append("%s %d" % [C.PARTS[k].name, h.parts.get(k, 0)])

@@ -24,8 +24,8 @@ const IMBUE = {
 }
 
 const TROPHIES = {
-	"gorm": "Fish-Eater's Jaw", "leech": "Petni's Tress", "magistrate": "Headless One's Collar", "glutton": "Khokkosh Tusk",
-	"osric": "Brahmadaitya's Thread", "thornmaw": "Sheora Heartwood", "vell": "Night Caller's Tongue", "maelor": "Rakkhosh Crown Shard",
+	"gorm": "Shore Tyrant's Claw", "leech": "Echidna's Scale", "magistrate": "Gate Hound's Collar", "glutton": "Cyclops Eye",
+	"osric": "Strategos' Signet", "thornmaw": "Asterion's Horn", "vell": "Gorgon Serpent", "maelor": "Shard of Thanatos' Scythe",
 	"mamdo": "Grave Walker's Shroud", "gechho": "Hanging Wife's Braid", "overseer": "Overseer's Whip", "raghu": "Dacoit King's Sash", "moni": "Jokkho's Lock", "baghui": "Man-Tiger's Claw", "caller": "Echo Stone", "zamindar": "Landlord's Seal", "karkat": "Crab Mother's Claw", "moulder": "Witch's Spore Pouch", "kalnagini": "Night Serpent's Fang", "pearl": "Flawless Pearl", "hawker": "Merchant's Scales", "andha": "Ferryman's Coin", "mani": "Hood Jewel", "kaalnaag": "Thousandth Scale", 
 	"meghdanob": "Cloud Giant's Knuckle", "jatadhari": "Hermit's Matted Lock", "bajpakhi": "Thunder Hawk's Talon", "kupi": "Crone's Last Wick", "shila": "Living Stone", "toad": "Rain Caller's Throat", "kapalik": "Kapalik's Bowl", "jhor": "Eye of the Nor'wester", "warden_gate": "Warden's Gate Key", "chita": "Pyre Queen's Ember", "shakun": "Carrion Lord's Quill", "jora": "Twin Skull Bead", "lekhok": "Judge's Reed Pen", "shikol": "Unbroken Link", "mashan": "Ash of Mashan", "first": "The First Arrow", 
 }

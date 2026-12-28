@@ -9,6 +9,8 @@ const Art = preload("res://scripts/art.gd")
 const Art2 = preload("res://scripts/art2.gd")
 const World = preload("res://scripts/world.gd")
 const WALL_H = 26.0
+const View3D = preload("res://scripts/view3d.gd")
+var three: Node3D
 
 var world = null
 var cam = Vector2()
@@ -16,6 +18,8 @@ var font
 var light
 
 func _ready():
+	three = View3D.new()
+	add_child(three)
 	font = ThemeDB.fallback_font
 	# soft darkness around the edges, as if lit by the hunter's lamp
 	var g = Gradient.new()
@@ -36,13 +40,21 @@ static func uniso(s):
 	return Vector2(s.x / TW + s.y / TH, s.y / TH - s.x / TW) * 0.5
 
 func mouse_world():
+	if View3D.covers(world): return three.mouse_world()
 	return uniso(get_viewport().get_mouse_position() - cam)
 
-func _process(_dt):
+func _process(dt):
+	var on = world != null and world.local != null and View3D.covers(world)
+	three.visible = on
+	if on: three.sync(world, min(dt, 0.05), world.shake)
+	elif three.built != null: three.clear()
 	queue_redraw()
 
 func _draw():
 	if world == null or world.local == null: return
+	if View3D.covers(world):
+		_overlay()
+		return
 	var size = get_viewport_rect().size
 	var me = world.local
 	cam = size / 2.0 - iso(me.pos) + Vector2(0, 10)
@@ -112,6 +124,39 @@ func _draw():
 		var p = iso(t.pos) + cam + Vector2(0, -44 - (0.9 - t.t) * 40)
 		var fs = 22 if t.big else 15
 		_label(p, t.text, t.color, fs)
+
+# names, life bars and numbers drawn flat over the 3D picture
+func _overlay():
+	var me = world.local
+	for e in world.enemies:
+		if e.boss or e.pos.distance_to(me.pos) > 16.0: continue
+		if e.hp < e.max or e.rare:
+			var p = three.head_point(e)
+			if e.hp < e.max: _bar(p, 40.0, e.hp / e.max)
+			if e.rare: _label(p + Vector2(0, -6), e.name if e.beast else " ".join(e.mods) + " " + e.name, Color(1.0, 0.55, 0.7) if e.beast else Color(1, 0.88, 0.35), 14 if e.beast else 13)
+	for p in world.players.values():
+		if p.down:
+			var s = three.project(p.pos, 0.9)
+			if p.revive > 0: draw_arc(s, 14, -PI / 2, -PI / 2 + TAU * p.revive / 2.5, 24, Color(0.5, 1.0, 0.5), 4)
+			_label(s + Vector2(0, -20), "DOWN - " + p.hero.char_name, Color(1, 0.4, 0.35), 14)
+		elif p != me:
+			_label(three.project(p.pos, 2.25), p.hero.char_name, Color(0.6, 1.0, 0.7), 13)
+	for d in world.drops:
+		if d.has("gold"): continue
+		var c = Hero.RARITY_COLORS[d.item.rarity]
+		if d.item.slot == "charm": c = Color(0.5, 1.0, 0.75)
+		if d.pos.distance_to(me.pos) < 9.0: _label(three.project(d.pos, 0.75), d.item.name, c, 13)
+	if world.is_town:
+		_label(three.project(Vector2(7, 7), 2.3), "Vendor", Color(1.0, 0.85, 0.5), 15)
+		_label(three.project(Vector2(6, 12), 2.3), "Smith", Color(1.0, 0.75, 0.55), 15)
+		_label(three.project(Vector2(13, 7), 2.7), "Waypoint", Color(0.55, 0.8, 1.0), 15)
+		_label(three.project(Vector2(14, 12), 2.2), "Hunt Drum", Color(1.0, 0.55, 0.45), 15)
+	if world.portal != null: _label(three.project(world.portal, 2.4), "Portal", Color(0.8, 0.65, 1.0), 14)
+	for l in world.props:
+		if not l.used and l.pos.distance_to(me.pos) < 9.0: _label(three.project(l.pos, 1.3), "Track" if l.kind == "track" else "Offering lamp", Color(1.0, 0.85, 0.5), 13)
+	for t in world.texts:
+		var p = three.project(t.pos, 1.8) + Vector2(0, -(0.9 - t.t) * 40)
+		_label(p, t.text, t.color, 22 if t.big else 15)
 
 func _label(p, text, color, fs = 15):
 	var w = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
