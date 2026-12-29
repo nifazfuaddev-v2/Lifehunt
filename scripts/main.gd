@@ -501,6 +501,12 @@ func _unhandled_input(ev):
 		return
 	if world == null: return
 	if menus.visible:
+		# hop between the character screens with their keys
+		var tabs = {KEY_I: "inventory", KEY_H: "hearts", KEY_P: "tree", KEY_U: "awaken"}
+		var here = menus.current in tabs.values()
+		if here and tabs.has(ev.physical_keycode) and tabs[ev.physical_keycode] != menus.current:
+			menus.call("open_" + tabs[ev.physical_keycode])
+			return
 		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory") or (ev.physical_keycode == KEY_H and menus.current == "hearts") or (ev.physical_keycode == KEY_P and menus.current == "tree") or (ev.physical_keycode == KEY_U and menus.current == "awaken")):
 			menus.close()
 		return
@@ -536,8 +542,10 @@ func _move_dir():
 func _held_buttons():
 	var held = 0
 	if menus.visible: return held
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): held |= 1
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): held |= 2
+	# a click on a button on screen is not an attack
+	if get_viewport().gui_get_hovered_control() == null:
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): held |= 1
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): held |= 2
 	if Input.is_physical_key_pressed(KEY_Q): held |= 4
 	if Input.is_physical_key_pressed(KEY_E): held |= 8
 	if Input.is_physical_key_pressed(KEY_R): held |= 16

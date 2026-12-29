@@ -1,10 +1,27 @@
-LIFEHUNT  -  Overhaul, part 1
+LIFEHUNT  -  Overhaul, part 2
 
 PLAY (Windows 10/11, 64-bit)
   Extract BOTH downloads into the same folder (Lifehunt.exe and
   Lifehunt.pck must sit side by side), then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OVERHAUL, PART 2: THE NEW INTERFACE
+  Icons          Skills, items, stats and menus are pictures now. Rest the
+                 mouse on anything to read what it does.
+  On screen      Six small buttons beside the skill bar open the Bag, Hearts,
+                 Tree, Awakening, village portal and Menu.
+  Tabs           Bag, Hearts, Tree and Awakening share one window. Click the
+                 tabs or press I, H, P, U to switch.
+  Bag            Click to wear, right-click to sell (in the village) or
+                 discard. Hovering compares with what you wear.
+  Hearts         Pick a skill at the top, then click a Heart.
+
+  WHAT TO CHECK
+    Anything you have to hunt for, or an icon whose meaning is unclear.
+    Text or windows that look too small on your screen (F11 for fullscreen).
+    FPS in a busy fight on High, and how the animations look.
+  Still to come: the Norse realm, the other acts, music and sound.
 
 OVERHAUL, PART 1: THE UNDERWORLD
   New art        The village and Act 1 are now in 3D: new heroes, monsters,
@@ -15,12 +32,6 @@ OVERHAUL, PART 1: THE UNDERWORLD
   No touch harm  Only attacks hurt. Watch for the red arc or circle.
   Graphics       Esc menu: Graphics Low / Medium / High, and an FPS counter.
                  If the game stutters, try Medium, then Low.
-
-  WHAT TO CHECK
-    FPS in a busy fight and a boss fight, on High.
-    Whether walking, sprinting, attacks and deaths look right in motion.
-    Anything that is hard to see in the dark.
-  Still to come: new menus and icons, the Norse realm, the other acts, music.
 
 NEW IN STAGE 7
   The Hunt       The endgame. It opens when you defeat the First Hunter at the
@@ -114,3 +125,9 @@ SAVES
   %APPDATA%\Godot\app_userdata\Lifehunt
   Characters from earlier stages carry over. Old characters get starting
   essence for their level.
+
+CREDITS
+  Icons   game-icons.net, licensed CC BY 3.0
+          (https://creativecommons.org/licenses/by/3.0/), recoloured.
+          Artists: darkzaitzev, delapouite, guard13007, lorc, lucasms, sbed, skoll, willdabeast, zeromancer.
+  Fonts   Cinzel and Alegreya Sans, SIL Open Font License 1.1.

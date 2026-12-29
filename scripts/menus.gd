@@ -1,5 +1,6 @@
 extends Control
 # All menu screens. Each open_*() builds its screen from scratch.
+# Rule of thumb: show a picture and a few words; the details live in hover cards.
 
 const D = preload("res://scripts/data.gd")
 const Hero = preload("res://scripts/hero.gd")
@@ -8,45 +9,43 @@ const TreeView = preload("res://scripts/tree_view.gd")
 const C = preload("res://scripts/craft.gd")
 const BAL = preload("res://scripts/balance.gd")
 const H = preload("res://scripts/hunt.gd")
-const D2 = preload("res://scripts/data.gd")
 const Settings = preload("res://scripts/settings.gd")
+const U = preload("res://scripts/ui.gd")
+
+const HERO_TABS = [["inventory", "m_bag", "Bag", "I"], ["hearts", "m_hearts", "Hearts", "H"], ["tree", "m_tree", "Tree", "P"], ["awaken", "m_awaken", "Awaken", "U"]]
+const ROMAN = ["I", "II", "III", "IV", "V"]
 
 var game
 var current = ""
 var confirm_delete = -1
+var address = ""
+var act_tab = -1
+var smith_tab = "relic"
+var smith_slot = "weapon"
+var heart_skill = 0
+var pick_class = "reaver"
+var pick_level = 0
+var pick_name = ""
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var theme_ = Theme.new()
-	theme_.default_font_size = 15
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var s = _box({"normal": Color(0.16, 0.14, 0.13), "hover": Color(0.28, 0.23, 0.16), "pressed": Color(0.35, 0.28, 0.16), "disabled": Color(0.11, 0.11, 0.11), "focus": Color(0, 0, 0, 0)}[state], Color(0.55, 0.45, 0.28))
-		theme_.set_stylebox(state, "Button", s)
-	theme_.set_stylebox("panel", "PanelContainer", _box(Color(0.07, 0.065, 0.07, 0.97), Color(0.6, 0.5, 0.3)))
-	theme_.set_stylebox("panel", "TooltipPanel", _box(Color(0.03, 0.03, 0.04, 0.98), Color(0.6, 0.5, 0.3)))
-	theme = theme_
+	theme = U.theme()
 	visible = false
-
-func _box(bg, border):
-	var s = StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
-	s.set_border_width_all(1)
-	s.set_content_margin_all(8)
-	s.set_corner_radius_all(3)
-	return s
 
 func close():
 	current = ""
 	visible = false
-	for c in get_children(): c.queue_free()
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
 
-func _start(name, title, dim = 0.6):
+# ---------- building blocks ----------
+func _start(name, title, icon = "", dim = 0.6, closable = true):
 	close()
 	current = name
 	visible = true
 	var shade = ColorRect.new()
-	shade.color = Color(0.02, 0.02, 0.03, dim)
+	shade.color = Color(0.015, 0.012, 0.018, dim)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var center = CenterContainer.new()
@@ -54,35 +53,81 @@ func _start(name, title, dim = 0.6):
 	add_child(center)
 	var panel = PanelContainer.new()
 	center.add_child(panel)
-	var v = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	panel.add_child(v)
-	var l = _label(v, title, Color(0.95, 0.82, 0.5), 28)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var v = _col(panel, 12)
+	var head = _row(v, 10)
+	if icon != "": head.add_child(U.picture(U.icon(icon), 30, U.GOLD))
+	head.add_child(U.label(title, U.GOLD, 26, "title"))
+	if closable:
+		var gap = Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.custom_minimum_size.x = 30
+		head.add_child(gap)
+		var x = _tile(head, "m_close", "", close, 30)
+		x.set_card({"title": "Close  (Esc)"})
+		head.alignment = BoxContainer.ALIGNMENT_BEGIN
+	var line = ColorRect.new()
+	line.color = U.GOLD_DIM
+	line.custom_minimum_size.y = 1
+	v.add_child(line)
 	return v
 
-func _label(parent, text, color = Color(0.88, 0.86, 0.82), fs = 15, width = 0):
-	var l = Label.new()
-	l.text = text
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_font_size_override("font_size", fs)
+func _col(parent, gap = 8):
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", gap)
+	parent.add_child(v)
+	return v
+
+func _row(parent, gap = 8):
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", gap)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	parent.add_child(h)
+	return h
+
+func _grid(parent, columns, gap = 6):
+	var g = GridContainer.new()
+	g.columns = columns
+	g.add_theme_constant_override("h_separation", gap)
+	g.add_theme_constant_override("v_separation", gap)
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	parent.add_child(g)
+	return g
+
+func _text(parent, text, color = U.INK, fs = 16, kind = "body", width = 0):
+	var l = U.label(text, color, fs, kind)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if width > 0:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = width
 	parent.add_child(l)
 	return l
 
-func _button(parent, text, action, width = 260, color = null, tip = ""):
+# size is the square; a caption adds 20 pixels below it
+func _tile(parent, icon, caption, action, size = 64, width = 0):
+	var t = U.Tile.new()
+	t.tex = U.icon(icon) if icon is String else icon
+	t.caption = caption
+	t.custom_minimum_size = Vector2(max(size, width), size + (0 if caption == "" else 20))
+	t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	t.pressed.connect(func(): game.sfx.play("pickup"))
+	if action != null: t.pressed.connect(action, CONNECT_DEFERRED)
+	parent.add_child(t)
+	return t
+
+# a wide button: icon plus one or two words
+func _button(parent, icon, text, action, width = 200):
 	var b = Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(width, 34)
+	b.text = "  " + text
+	b.custom_minimum_size = Vector2(width, 40)
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = tip
-	b.clip_text = true
-	if color != null:
-		b.add_theme_color_override("font_color", color)
-		b.add_theme_color_override("font_hover_color", color.lightened(0.2))
-	b.pressed.connect(action)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if icon != "":
+		b.icon = U.icon(icon)
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 22)
+		b.add_theme_color_override("icon_normal_color", U.GOLD)
+		b.add_theme_color_override("icon_disabled_color", U.GOLD_DIM)
+	b.pressed.connect(action, CONNECT_DEFERRED)
 	parent.add_child(b)
 	return b
 
@@ -91,36 +136,97 @@ func _scroll(parent, size):
 	sc.custom_minimum_size = size
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	parent.add_child(sc)
-	var box = VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 6)
-	sc.add_child(box)
-	return box
+	var v = _col(sc, 6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return v
 
-func _row(parent):
-	var h = HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	parent.add_child(h)
-	return h
+# the four character screens share a row of tabs
+func _hero_window(name, title, icon):
+	var v = _start(name, title, icon)
+	var tabs = _row(v, 6)
+	for t in HERO_TABS:
+		var tile = _tile(tabs, t[1], t[2], Callable(self, "open_" + t[0]), 40, 76)
+		tile.selected = t[0] == name
+		tile.set_card({"title": "%s  (%s)" % [t[2], t[3]]})
+	return v
 
-# ---------- screens ----------
+# ---------- cards ----------
+func _item_lines(item):
+	var lines = []
+	var temper = int(item.get("temper", 0))
+	if temper > 0: lines.append([U.icon("m_temper"), "Tempered +%d" % temper, U.GOLD])
+	if item.slot == "charm":
+		lines.append([U.icon("c_" + item.type), D.CHARMS[item.type].text])
+		return lines
+	if item.slot == "weapon":
+		var dmg = Hero.damage_of(item)
+		lines.append([U.icon("m_attack"), "%d - %d damage" % dmg])
+		lines.append([U.icon("a_speed"), "%.2f per second" % item.aps])
+	var stats = Hero.stats_of(item)
+	for k in stats:
+		var text = Hero.stat_text(k, stats[k])
+		if text != "":
+			lines.append([U.stat_icon(k), text, Color(0.6, 0.85, 1.0) if item.get("imbue", "") == k else U.INK])
+	return lines
+
+func _item_card(item, compare = false, foot = ""):
+	var data = {"title": item.name, "color": Hero.RARITY_COLORS[item.rarity],
+		"sub": "%s  %s  -  level %d" % [Hero.RARITY_NAMES[item.rarity], item.type.capitalize(), item.ilvl],
+		"lines": _item_lines(item), "foot": foot}
+	if item.has("flavor"): data.lines.append([null, "\"%s\"" % item.flavor, U.FAINT])
+	if compare:
+		var s = game.hero.slot_for(item)
+		if game.hero.gear.has(s):
+			data.other = _item_card(game.hero.gear[s])
+			data.other.head = "WORN NOW"
+	return data
+
+func _item_tile(parent, item, action, size = 54):
+	var t = _tile(parent, U.item_icon(item), "", action, size)
+	var c = Hero.RARITY_COLORS[item.rarity]
+	t.tint = c
+	t.edge = c.darkened(0.45) if item.rarity > 0 else U.GOLD_DIM
+	t.fill = Color(0.11, 0.095, 0.09).lerp(c, 0.08 if item.rarity > 0 else 0.0)
+	if item.get("temper", 0) > 0: t.badge = "+%d" % item.temper
+	return t
+
+func _skill_card(cls, i):
+	var s = D.SKILLS[D.CLASSES[cls].skills[i]]
+	return {"title": s.name, "color": D.ELEMENT_COLORS[s.el], "sub": "Unlocks at level %d" % D.SKILL_UNLOCK[i],
+		"lines": [[null, s.desc], [U.icon("a_mana"), "%d mana" % s.cost], [U.icon("a_cdr"), "%.1f s cooldown" % s.cd]]}
+
+func _stat_lines(stats):
+	var lines = []
+	for k in stats:
+		var text = B.stat_lines({k: stats[k]})
+		if not text.is_empty(): lines.append([U.stat_icon(k), text[0]])
+		elif D.AFFIXES.has(k): lines.append([U.stat_icon(k), D.AFFIXES[k][0] % stats[k]])
+	return lines
+
+# ---------- title and new hunter ----------
 func open_title(note = ""):
-	var v = _start("title", "LIFEHUNT", 0.92)
-	_label(v, "Five acts, forty bosses, and the Hunt that follows").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if note != "":
-		_label(v, note, Color(1, 0.55, 0.45), 14, 420).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var v = _start("title", "LIFEHUNT", "m_skull", 0.93, false)
+	v.get_child(0).get_child(1).add_theme_font_size_override("font_size", 56)
+	if note != "": _text(v, note, U.BAD, 15, "body", 520)
+	var slots = _row(v, 16)
 	for i in 3:
-		var row = _row(v)
+		var col = _col(slots, 6)
 		var d = Hero.peek(i)
 		if d == null:
-			_button(row, "Slot %d:  New character" % (i + 1), open_create.bind(i), 420)
+			var t = _tile(col, "m_person", "New hunter", open_create.bind(i), 150, 170)
+			t.tint = U.GOLD_DIM
 		else:
-			_button(row, "%s  -  Level %d %s" % [d.char_name, d.level, D.CLASSES[d.cls].name], game.continue_slot.bind(i), 320)
-			_button(row, "Confirm delete" if confirm_delete == i else "Delete", _delete.bind(i), 90, Color(1, 0.45, 0.4))
-	_button(v, "Co-op with friends", open_coop, 420, Color(0.6, 1.0, 0.7)).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_sound_buttons(v, open_title)
-	_button(v, "Quit", func(): get_tree().quit(), 420).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var c = D.CLASSES[d.cls]
+			var t = _tile(col, "cl_" + d.cls, d.char_name, game.continue_slot.bind(i), 150, 170)
+			t.tint = c.color.lightened(0.35)
+			t.badge = "Lv %d" % d.level
+			t.set_card({"title": d.char_name, "sub": "Level %d %s" % [d.level, c.name], "foot": "Click to continue"})
+			var del = _button(col, "m_trash", "Sure?" if confirm_delete == i else "Delete", _delete.bind(i), 120)
+			if confirm_delete == i: del.add_theme_color_override("font_color", U.BAD)
+	var row = _row(v, 16)
+	_tile(row, "m_party", "Co-op", open_coop, 52, 80)
+	_settings_tiles(row, open_title)
+	_tile(row, "m_exit", "Quit", func(): get_tree().quit(), 52, 80)
 
 func _delete(i):
 	if confirm_delete == i:
@@ -131,47 +237,69 @@ func _delete(i):
 	open_title()
 
 func open_create(slot):
-	var v = _start("create", "Choose your class", 0.92)
-	var name_edit = LineEdit.new()
-	name_edit.placeholder_text = "Character name (optional)"
-	name_edit.max_length = 16
-	name_edit.custom_minimum_size.x = 300
-	name_edit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(name_edit)
-	var test_box = OptionButton.new()
-	for option in [["Normal start", 0], ["Test hunter, level 24  (Acts 1 and 2)", 24], ["Test hunter, level 38  (Acts 3 and 4)", 38], ["Test hunter, level 50  (Act 5)", 50]]:
-		test_box.add_item(option[0])
-		test_box.set_item_metadata(test_box.item_count - 1, option[1])
-	test_box.tooltip_text = "A test hunter has all Hearts and waypoints, plus essence, parts and gear"
-	test_box.focus_mode = Control.FOCUS_NONE
-	test_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(test_box)
-	var grid = GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
+	var v = _start("create", "New hunter", "m_person", 0.93, false)
+	var classes = _row(v, 10)
 	for id in D.CLASSES:
 		var c = D.CLASSES[id]
-		var card = VBoxContainer.new()
-		grid.add_child(card)
-		_button(card, c.name, func(): game.new_character(id, name_edit.text.strip_edges(), slot, test_box.get_selected_metadata()), 300, c.color.lightened(0.35))
-		_label(card, c.desc, Color(0.85, 0.83, 0.78), 13, 300)
-		var names = c.skills.map(func(s): return D.SKILLS[s].name)
-		_label(card, "Skills: " + ", ".join(names), Color(0.6, 0.8, 1.0), 12, 300)
-		_label(card, "Awakenings: " + ", ".join(B.AWAKENINGS.keys().filter(func(k): return B.AWAKENINGS[k].cls == id)), Color(0.7, 0.62, 0.45), 12, 300)
-	_button(v, "Back", open_title, 200).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var t = _tile(classes, "cl_" + id, c.name, func():
+			pick_class = id
+			open_create(slot), 84, 100)
+		t.selected = id == pick_class
+		t.tint = c.color.lightened(0.35)
+	var c = D.CLASSES[pick_class]
+	_text(v, c.desc, U.INK, 18)
+	var mid = _row(v, 40)
+	var stats = _col(mid, 6)
+	for s in [["a_str", c.str, "Strength"], ["a_dex", c.dex, "Dexterity"], ["a_int", c.int, "Intelligence"], ["a_life", c.life, "Life"], ["a_mana", c.mana, "Mana"]]:
+		stats.add_child(U.chip(U.icon(s[0]), str(s[1]), U.INK, s[2]))
+	var right = _col(mid, 8)
+	var skills = _row(right, 8)
+	for i in 4:
+		var s = D.SKILLS[c.skills[i]]
+		var t = _tile(skills, "s_" + c.skills[i], s.name, null, 64, 110)
+		t.tint = D.ELEMENT_COLORS[s.el]
+		t.set_card(_skill_card(pick_class, i))
+	var paths = _row(right, 18)
+	for name in B.AWAKENINGS:
+		var a = B.AWAKENINGS[name]
+		if a.cls != pick_class: continue
+		var chip = U.chip(U.icon("m_awaken"), name, U.FAINT, "%s: %s" % [name, ", ".join(a.nodes.map(func(n): return n[0]))], 18, 15)
+		paths.add_child(chip)
+	var bottom = _row(v, 12)
+	var name_edit = LineEdit.new()
+	name_edit.placeholder_text = "Name (optional)"
+	name_edit.text = pick_name
+	name_edit.max_length = 16
+	name_edit.custom_minimum_size.x = 200
+	name_edit.text_changed.connect(func(t): pick_name = t)
+	bottom.add_child(name_edit)
+	var start = OptionButton.new()
+	for option in [["Normal start", 0], ["Test hunter: level 24", 24], ["Test hunter: level 38", 38], ["Test hunter: level 50", 50]]:
+		start.add_item(option[0])
+		start.set_item_metadata(start.item_count - 1, option[1])
+		if option[1] == pick_level: start.select(start.item_count - 1)
+	start.tooltip_text = "Test hunters start with every Heart, waypoint, essence and gear"
+	start.focus_mode = Control.FOCUS_NONE
+	start.item_selected.connect(func(i): pick_level = start.get_item_metadata(i))
+	bottom.add_child(start)
+	_button(bottom, "m_back", "Back", open_title, 110).icon = null
+	_button(bottom, "m_attack", "Begin", func(): game.new_character(pick_class, pick_name.strip_edges(), slot, pick_level), 160)
 
-var address = ""
-
+# ---------- co-op ----------
 func open_coop(note = ""):
-	var v = _start("coop", "Co-op", 0.92)
-	if note != "": _label(v, note, Color(1, 0.55, 0.45), 14, 480)
-	_label(v, "1.  Everyone installs Radmin VPN and joins the same Radmin network.\n2.  One player hosts. The others type the host's Radmin address and join.\nThe first time you host, allow Lifehunt through the Windows firewall (tick both boxes).", Color(0.85, 0.83, 0.78), 14, 480)
-	_label(v, "Host's address (only needed to join)", Color(0.95, 0.82, 0.5))
+	var v = _start("coop", "Co-op", "m_party", 0.93, false)
+	if note != "": _text(v, note, U.BAD, 15, "body", 460)
+	var steps = _row(v, 26)
+	for s in [["m_party", "1. Same Radmin network"], ["m_host", "2. One hosts"], ["m_join", "3. Others join"]]:
+		var col = _col(steps, 4)
+		col.add_child(U.picture(U.icon(s[0]), 40, U.GOLD))
+		_text(col, s[1], U.INK, 15)
+	_text(v, "First time hosting: allow Lifehunt through the Windows firewall.", U.FAINT, 14)
 	var edit = LineEdit.new()
-	edit.placeholder_text = "for example 26.12.34.56"
+	edit.placeholder_text = "Host's address, e.g. 26.12.34.56 (to join)"
 	edit.text = address
+	edit.custom_minimum_size.x = 340
+	edit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	edit.text_changed.connect(func(t): address = t)
 	v.add_child(edit)
 	var any = false
@@ -180,371 +308,484 @@ func open_coop(note = ""):
 		if d == null: continue
 		any = true
 		var row = _row(v)
-		_label(row, "%s  -  Level %d %s" % [d.char_name, d.level, D.CLASSES[d.cls].name]).custom_minimum_size.x = 250
-		_button(row, "Host", game.host_slot.bind(i), 110)
-		_button(row, "Join", func():
+		row.add_child(U.picture(U.icon("cl_" + d.cls), 28, D.CLASSES[d.cls].color.lightened(0.35)))
+		var l = U.label("%s  -  %d" % [d.char_name, d.level])
+		l.custom_minimum_size.x = 170
+		row.add_child(l)
+		_button(row, "m_host", "Host", game.host_slot.bind(i), 100)
+		_button(row, "m_join", "Join", func():
 			if address.strip_edges() == "": open_coop("Type the host's address first.")
-			else: game.join_game(i, address), 110)
-	if not any:
-		_label(v, "Make a character first, then come back here.", Color(1, 0.8, 0.4))
-	_button(v, "Back", open_title, 200).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			else: game.join_game(i, address), 100)
+	if not any: _text(v, "Make a hunter first.", U.GOLD)
+	_button(v, "", "Back", open_title, 180)
 
 func open_connecting(to):
-	var v = _start("connecting", "Joining...", 0.95)
-	_label(v, "Looking for the host at " + to).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(v, "Cancel", game.to_title, 260)
+	var v = _start("connecting", "Joining...", "m_join", 0.95, false)
+	_text(v, to, U.INK, 20)
+	_button(v, "m_close", "Cancel", game.to_title, 220)
 
 func open_party():
-	var v = _start("party", "Your game is open")
+	var v = _start("party", "Game open", "m_party")
 	var list = game.net.addresses()
 	var radmin = list.any(func(a): return "Radmin" in a)
-	_label(v, "Give your friends this address:" if not list.is_empty() else "No network address found.")
+	_text(v, "Friends join with:" if not list.is_empty() else "No network address found.", U.FAINT)
 	for a in list:
-		_label(v, a, Color(0.6, 1.0, 0.7), 22)
-	if not radmin:
-		_label(v, "No Radmin address found. Start Radmin VPN and join your network so friends elsewhere can reach you.", Color(1, 0.8, 0.4), 14, 460)
-	_label(v, "Players now: %d of %d" % [1 + game.guests.size(), game.net.MAX_PLAYERS])
-	_button(v, "Start hunting", close, 460)
+		_text(v, a, U.GOOD, 24, "bold")
+	if not radmin: _text(v, "Start Radmin VPN so friends elsewhere can reach you.", U.GOLD, 15, "body", 420)
+	var row = _row(v, 4)
+	for i in game.net.MAX_PLAYERS:
+		row.add_child(U.picture(U.icon("m_person"), 34, U.GOOD if i <= game.guests.size() else Color(0.25, 0.23, 0.2)))
+	_button(v, "m_attack", "Play", close, 260)
 
+# ---------- pause and settings ----------
 func open_pause():
-	var v = _start("pause", "Menu" if game.net.active() else "Paused")
-	_label(v, "Move  WASD          Aim  mouse\nAttack  left click     Skills  right click, Q, E, R\nSprint  Shift         Dodge roll  Space         Flasks  1, 2\nPick up / use  F      Inventory  I\nVillage portal  T      Fullscreen  F11")
-	_button(v, "Resume", close)
-	_button(v, "Hearts  (H)", open_hearts)
-	_button(v, "Living tree  (P)", open_tree)
-	_button(v, "Awakening  (U)", open_awaken)
+	var v = _start("pause", "Menu" if game.net.active() else "Paused", "m_menu")
+	var main = _row(v, 10)
+	_tile(main, "m_play", "Resume", close, 62, 88)
+	for t in HERO_TABS:
+		_tile(main, t[1], t[2], Callable(self, "open_" + t[0]), 62, 88)
 	if not game.is_client():
-		_button(v, "Show invite address" if game.net.active() else "Open to friends (co-op)", func():
-			if game.open_to_friends(): open_party())
-	_sound_buttons(v, open_pause)
-	_button(v, "Save and leave" if game.net.active() else "Save and quit to title", func(): game.to_title())
+		_tile(main, "m_party", "Invite" if game.net.active() else "Open co-op", func():
+			if game.open_to_friends(): open_party(), 62, 88)
+	var keys = _grid(v, 4, 18)
+	for k in [["m_mouse", "Aim / attack", "Mouse"], ["m_sprint", "Sprint", "Shift"], ["m_dodge", "Dodge", "Space"], ["m_potion", "Flasks", "1  2"],
+			["m_map", "Move", "WASD"], ["m_star", "Skills", "RMB Q E R"], ["m_portal", "Village", "T"], ["m_full", "Fullscreen", "F11"]]:
+		var h = _row(keys, 6)
+		h.alignment = BoxContainer.ALIGNMENT_BEGIN
+		h.add_child(U.picture(U.icon(k[0]), 24, U.GOLD))
+		var col = _col(h, -2)
+		col.add_child(U.label(k[2], U.INK, 15, "bold"))
+		col.add_child(U.label(k[1], U.FAINT, 13))
+	var row = _row(v, 10)
+	_settings_tiles(row, open_pause)
+	_tile(row, "m_exit", "Leave" if game.net.active() else "Save & quit", func(): game.to_title(), 52, 80)
 
-func _sound_buttons(parent, again):
-	var row = _row(parent)
+func _settings_tiles(parent, again):
 	var level = game.music.level
-	_button(row, "Music: " + ("off" if level == 0 else "%d%%" % (level * 25)), func():
-		game.music.set_level((level + 1) % 5)
+	var m = _tile(parent, "m_music", "Music " + ("off" if level == 0 else "%d%%" % (level * 25)), func():
+		game.music.set_level((game.music.level + 1) % 5)
 		Settings.save_from(game)
-		again.call(), 140)
-	_button(row, "Graphics: " + ["low", "medium", "high"][game.view.three.quality], func():
-		game.view.three.apply_quality((game.view.three.quality + 1) % 3)
-		Settings.save_from(game)
-		open_pause())
-	_button(row, "FPS: " + ("on" if game.hud.show_fps else "off"), func():
-		game.hud.show_fps = not game.hud.show_fps
-		Settings.save_from(game)
-		open_pause())
-	_button(row, "Sounds: " + ("off" if game.sfx.muted else "on"), func():
+		again.call(), 52, 80)
+	m.dim = level == 0
+	var s = _tile(parent, "m_sound", "Sound " + ("off" if game.sfx.muted else "on"), func():
 		game.sfx.muted = not game.sfx.muted
 		Settings.save_from(game)
-		again.call(), 140)
+		again.call(), 52, 80)
+	s.dim = game.sfx.muted
+	_tile(parent, "m_gfx", ["Low", "Medium", "High"][game.view.three.quality] + " gfx", func():
+		game.view.three.apply_quality((game.view.three.quality + 1) % 3)
+		Settings.save_from(game)
+		again.call(), 52, 80)
+	var f = _tile(parent, "m_fps", "FPS " + ("on" if game.hud.show_fps else "off"), func():
+		game.hud.show_fps = not game.hud.show_fps
+		Settings.save_from(game)
+		again.call(), 52, 80)
+	f.dim = not game.hud.show_fps
 
+# ---------- the Hunt ----------
 func open_hunt(want = 0):
-	var v = _start("hunt", "The Hunt Drum")
+	var v = _start("hunt", "The Hunt", "m_drum")
 	var h = game.hero
 	var offers = game.hunt_offers(want)
 	var night = game.night
 	var top = mini(h.hunt_best + 1, H.MAX_NIGHT)
-	_label(v, "Quarries taken: %d      Deepest night: %d      Moonsilver: %d" % [h.hunt_kills, h.hunt_best, h.parts.get("moon", 0)], Color(1, 0.85, 0.4), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var pick = _row(v)
-	_button(pick, "<", open_hunt.bind(night - 1), 50).disabled = night <= 1
-	var l = _label(pick, "Night %d   (monster level %d)" % [night, H.level_of(night)], Color(0.75, 0.9, 1.0), 18)
-	l.custom_minimum_size.x = 300
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(pick, ">", open_hunt.bind(night + 1), 50).disabled = night >= top
-	var row = _row(v)
+	var info = _row(v, 26)
+	info.add_child(U.chip(U.icon("m_skull"), str(h.hunt_kills), U.INK, "Quarries taken"))
+	info.add_child(U.chip(U.icon("m_star"), str(h.hunt_best), U.GOLD, "Deepest night"))
+	info.add_child(U.chip(U.icon("p_moon"), str(h.parts.get("moon", 0)), Color(0.75, 0.9, 1.0), "Moonsilver: tempers gear past +5"))
+	var pick = _row(v, 10)
+	_button(pick, "", "<", open_hunt.bind(night - 1), 50).disabled = night <= 1
+	var l = _text(pick, "Night %d" % night, Color(0.75, 0.9, 1.0), 24, "title")
+	l.custom_minimum_size.x = 200
+	_button(pick, "", ">", open_hunt.bind(night + 1), 50).disabled = night >= top
+	_text(v, "Monster level %d" % H.level_of(night), U.FAINT, 14)
+	var row = _row(v, 14)
 	for c in offers:
-		var col = VBoxContainer.new()
-		col.custom_minimum_size.x = 300
-		row.add_child(col)
-		var boss = D2.BOSSES[c.boss]
-		_label(col, boss.name, Color(1.0, 0.75, 0.4), 16, 300).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_label(col, "Hunting ground: " + D2.AREAS[H.home_of(c.boss)].name, Color(0.7, 0.68, 0.64), 12, 300)
+		var frame = PanelContainer.new()
+		frame.add_theme_stylebox_override("panel", U.box(U.SLOT, U.GOLD_DIM, 1, 6, 10))
+		row.add_child(frame)
+		var col = _col(frame, 8)
+		col.custom_minimum_size.x = 270
+		var boss = D.BOSSES[c.boss]
+		_text(col, boss.name, Color(1.0, 0.75, 0.4), 16, "title", 270).custom_minimum_size.y = 44
+		_text(col, D.AREAS[H.home_of(c.boss)].name, U.FAINT, 14)
+		var omens = _row(col, 6)
+		omens.custom_minimum_size.y = 50
 		for o in c.omens:
-			_label(col, H.OMENS[o].name, Color(1.0, 0.5, 0.45), 14)
-			_label(col, H.OMENS[o].text, Color(0.82, 0.8, 0.76), 12, 300)
-		_label(col, "Moonsilver: %d  (%d before moonset)" % [H.moonsilver(c, false), H.moonsilver(c, true)], Color(0.75, 0.9, 1.0), 13, 300)
-		_label(col, "Trophy: " + C.TROPHIES[c.boss], Color(1, 0.85, 0.4), 13, 300)
-		_button(col, "Hunt", game.start_hunt.bind(c), 300)
-	_label(v, "Find three tracks to draw the quarry out. Each new night you clear opens the next, up to night %d.\nMoonsilver tempers gear past +5 at the smith." % H.MAX_NIGHT, Color(0.65, 0.65, 0.65), 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(v, "Close  (Esc)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var t = _tile(omens, "m_skull", "", null, 44)
+			t.tint = U.BAD
+			t.set_card({"title": H.OMENS[o].name, "color": U.BAD, "lines": [[null, H.OMENS[o].text]]})
+		var pay = _row(col, 14)
+		pay.add_child(U.chip(U.icon("p_moon"), "%d / %d" % [H.moonsilver(c, false), H.moonsilver(c, true)], Color(0.75, 0.9, 1.0), "Moonsilver (more if you finish before moonset)"))
+		pay.add_child(U.chip(U.icon("m_relic"), "", U.GOLD, "Trophy: " + C.TROPHIES[c.boss]))
+		_button(col, "m_hunt", "Hunt", game.start_hunt.bind(c), 260)
+	_text(v, "Follow three tracks to find your quarry.", U.FAINT, 14)
 
 func open_ending():
-	var v = _start("ending", "The First Hunter Falls", 0.85)
-	_label(v, "Before there were kings or villages he hunted these lands, and every monster you met was something he left alive.\nNow the drum in the camp is yours.", Color(0.9, 0.87, 0.8), 16, 560).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(v, "THE HUNT IS OPEN", Color(0.75, 0.9, 1.0), 22).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(v, "Beat the Hunt Drum in the village to choose your quarry.", Color(0.8, 0.8, 0.8), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(v, "Continue", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var v = _start("ending", "The First Hunter Falls", "m_crown", 0.85, false)
+	_text(v, "Before there were kings or villages he hunted these lands, and every monster you met was something he left alive.\nNow the drum in the camp is yours.", U.INK, 17, "body", 520)
+	_text(v, "THE HUNT IS OPEN", Color(0.75, 0.9, 1.0), 24, "title")
+	_button(v, "m_play", "Continue", close, 260)
 
 func open_dead():
-	var v = _start("dead", "The hunter has become the hunted")
-	_label(v, "You keep your gear and lose 10% of your gold.\nThe area will reset.").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var v = _start("dead", "You have fallen", "m_skull", 0.6, false)
+	var row = _row(v, 20)
+	row.add_child(U.chip(U.icon("m_coins"), "-10%", U.BAD, "Gold lost. You keep your gear."))
 	if game.is_client():
-		_label(v, "Waiting for the host...", Color(0.7, 0.7, 0.7)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_button(v, "Leave the game", func(): game.to_title())
+		_text(v, "Waiting for the host...", U.FAINT)
+		_button(v, "m_exit", "Leave", func(): game.to_title(), 220)
 	else:
-		_button(v, "Return to the village", game.respawn)
+		_button(v, "m_host", "Return to the village", game.respawn, 280)
 
-func _skill_name(i):
-	return D.SKILLS[D.CLASSES[game.hero.cls].skills[i]].name
-
+# ---------- hearts ----------
 func open_hearts():
-	var v = _start("hearts", "Hearts")
+	var v = _hero_window("hearts", "Hearts", "m_hearts")
 	var h = game.hero
 	var owned = h.owned_hearts()
-	_label(v, ("Each skill holds 2 Hearts." if h.heart_slots() > 1 else "Each skill holds 1 Heart (2 from level 12).") + " A Heart can be in only one skill.", Color(0.8, 0.78, 0.74), 14)
-	if owned.is_empty():
-		_label(v, "Slay a boss to claim its Heart.", Color(1, 0.8, 0.4))
-	var box = _scroll(v, Vector2(830, 430))
-	var grid = GridContainer.new()
-	grid.columns = 5
-	box.add_child(grid)
-	_label(grid, "")
+	var skills = D.CLASSES[h.cls].skills
+	var top = _row(v, 16)
 	for i in 4:
-		_label(grid, _skill_name(i) + ("" if h.skill_unlocked(i) else "  (Lv %d)" % D.SKILL_UNLOCK[i]), Color(0.6, 0.8, 1.0), 14)
-	for id in owned:
-		var heart = B.HEARTS[id]
-		var have = true
-		_label(grid, heart.name, heart.color, 15).custom_minimum_size.x = 150
-		for i in 4:
-			var on = id in h.hearts_in(i)
-			var b = _button(grid, "In use" if on else "-", func():
-				h.set_heart(i, id)
+		var s = D.SKILLS[skills[i]]
+		var t = _tile(top, "s_" + skills[i], s.name, func():
+			heart_skill = i
+			open_hearts(), 68, 120)
+		t.tint = D.ELEMENT_COLORS[s.el]
+		t.selected = i == heart_skill
+		t.dim = not h.skill_unlocked(i)
+		t.dots = h.hearts_in(i).map(func(id): return B.HEARTS[id].color)
+		var card = _skill_card(h.cls, i)
+		for id in h.hearts_in(i):
+			card.lines.append([U.icon("m_hearts"), B.HEARTS[id].name, B.HEARTS[id].color])
+		t.set_card(card)
+	var fitted = h.hearts_in(heart_skill)
+	var sockets = _row(v, 10)
+	for j in 2:
+		if j < fitted.size():
+			var id = fitted[j]
+			var t = _tile(sockets, "m_hearts", B.HEARTS[id].name, func():
+				h.set_heart(heart_skill, id)
 				game.gear_changed()
-				open_hearts(), 150, Color(0.5, 1.0, 0.5) if on else Color(0.55, 0.55, 0.55), heart.text)
-			b.custom_minimum_size.y = 30
-			b.disabled = not have
-	_label(box, "", Color.WHITE, 6)
-	for id in owned:
-		_label(box, "%s: %s" % [B.HEARTS[id].name, B.HEARTS[id].text], B.HEARTS[id].color, 13)
-	if owned.size() < B.HEARTS.size():
-		_label(v, "%d more Hearts are still out there." % (B.HEARTS.size() - owned.size()), Color(0.6, 0.6, 0.6), 13)
-	_button(v, "Close  (H)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				open_hearts(), 52, 130)
+			t.round_ = true
+			t.tint = B.HEARTS[id].color
+			t.set_card({"title": B.HEARTS[id].name, "color": B.HEARTS[id].color, "lines": [[null, B.HEARTS[id].text]], "foot": "Click to take out"})
+		else:
+			var locked = j >= h.heart_slots()
+			var t = _tile(sockets, "m_lock" if locked else "m_hearts", "Level 12" if locked else "Empty", null, 52, 130)
+			t.round_ = true
+			t.dim = true
+			t.tint = U.GOLD_DIM
+	var box = _scroll(v, Vector2(660, 250))
+	if owned.is_empty(): _text(box, "Slay a boss to claim its Heart.", U.GOLD)
+	var grid = _grid(box, 9, 8)
+	for id in B.HEARTS:
+		var heart = B.HEARTS[id]
+		if not id in owned:
+			var q = _tile(grid, "m_lock", "", null, 62)
+			q.dim = true
+			q.round_ = true
+			q.set_card({"title": "Unclaimed Heart", "sub": "Taken from a boss"})
+			continue
+		var used = -1
+		for i in 4:
+			if id in h.hearts_in(i): used = i
+		var t = _tile(grid, "m_hearts", "", func():
+			h.set_heart(heart_skill, id)
+			game.gear_changed()
+			open_hearts(), 62)
+		t.round_ = true
+		t.tint = heart.color
+		if used >= 0:
+			t.corner = U.icon("s_" + skills[used])
+			t.selected = used == heart_skill
+		t.set_card({"title": heart.name, "color": heart.color, "lines": [[null, heart.text]],
+			"foot": "Click to take out" if used == heart_skill else ("Click to move here" if used >= 0 else "Click to fit")})
+	_text(v, "Pick a skill, then click a Heart.", U.FAINT, 14)
 
+# ---------- living tree ----------
 func open_tree():
-	var v = _start("tree", "The %s's Banyan" % D.CLASSES[game.hero.cls].name)
-	var row = _row(v)
+	var v = _hero_window("tree", "Living Tree", "m_tree")
+	var row = _row(v, 30)
 	for k in B.ESSENCE:
-		_label(row, "%s essence: %d     " % [B.ESSENCE_NAMES[k], game.hero.essence[k]], B.ESSENCE_COLORS[k], 16)
+		row.add_child(U.chip(U.icon("m_" + k), str(game.hero.essence[k]), B.ESSENCE_COLORS[k], B.ESSENCE_NAMES[k] + " essence"))
 	var view = TreeView.new()
 	view.menus = self
 	v.add_child(view)
-	_label(v, "Kills give essence: beasts give Blood, ghosts give Spirit, the dead give Bone. Bosses give all three.", Color(0.7, 0.68, 0.64), 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var buttons = _row(v)
-	var prune = _button(buttons, "Prune the tree (essence returned)", func():
+	var town = game.world.is_town
+	var prune = _button(v, "m_prune", "Prune and refund" if town else "Prune in the village", func():
 		game.hero.prune()
 		game.gear_changed()
-		open_tree(), 320)
-	prune.disabled = not game.world.is_town
-	if prune.disabled: prune.text = "Pruning only in the village"
-	_button(buttons, "Close  (P)", close, 200)
+		open_tree(), 230)
+	prune.disabled = not town
 
+# ---------- awakening ----------
 func open_awaken():
-	var v = _start("awaken", "Awakening")
+	var v = _hero_window("awaken", "Awakening", "m_awaken")
 	var h = game.hero
 	var limit = h.gift_limit()
 	var text = "Slay Cerberus on the Road of Pyres to Awaken."
-	if limit == 2: text = "Choose one Awakening and two of its gifts. Thanatos holds the rest."
-	if limit == 4: text = "Your power is complete: take all four gifts of one Awakening."
-	_label(v, text, Color(1, 0.85, 0.5), 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var row = _row(v)
+	if limit == 2: text = "Choose 2 gifts.  Slay Thanatos for all 4."
+	if limit == 4: text = "Take all four gifts of one path."
+	_text(v, text, U.GOLD, 16)
+	var row = _row(v, 14)
 	for name in B.AWAKENINGS:
 		var a = B.AWAKENINGS[name]
 		if a.cls != h.cls: continue
-		var col = VBoxContainer.new()
-		row.add_child(col)
 		var mine = h.awakening == name
 		var locked = limit == 0 or (h.awakening != "" and not mine and not h.gifts.is_empty() and not game.world.is_town)
-		_label(col, name, Color(0.6, 1.0, 0.6) if mine else Color(0.95, 0.82, 0.5), 19).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var frame = PanelContainer.new()
+		frame.add_theme_stylebox_override("panel", U.box(U.SLOT, U.GOOD if mine else U.GOLD_DIM, 2 if mine else 1, 6, 10))
+		row.add_child(frame)
+		var col = _col(frame, 8)
+		_text(col, name, U.GOOD if mine else U.GOLD, 19, "title")
+		var gifts = _grid(col, 2, 8)
 		for i in a.nodes.size():
 			var taken = mine and i in h.gifts
-			var b = _button(col, ("* " if taken else "") + a.nodes[i][0], func():
+			var key = a.nodes[i][2].keys()[0]
+			var t = _tile(gifts, U.stat_icon(key), a.nodes[i][0], func():
 				h.take_gift(name, i)
 				game.gear_changed()
-				open_awaken(), 300, Color(0.5, 1.0, 0.5) if taken else null)
-			b.disabled = locked
-			_label(col, a.nodes[i][1], Color(0.8, 0.78, 0.74), 12, 300)
-	_label(v, "Click a gift to take or return it. Changing to another Awakening can only be done in the village.", Color(0.65, 0.65, 0.65), 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(v, "Close  (U)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				open_awaken(), 66, 122)
+			t.selected = taken
+			t.tint = U.GOOD if taken else U.INK
+			t.disabled = locked
+			t.set_card({"title": a.nodes[i][0], "color": U.GOOD if taken else U.GOLD, "lines": [[U.stat_icon(key), a.nodes[i][1]]],
+				"foot": "Locked" if limit == 0 else ("Switch paths in the village" if locked else ("Click to return" if taken else "Click to take"))})
 
-var act_tab = -1
-
+# ---------- travel ----------
 func open_waypoint(tab = -1):
-	var v = _start("waypoint", "Waypoint")
+	var v = _start("waypoint", "Travel", "m_map")
 	if tab >= 0: act_tab = tab
 	if act_tab < 0:  # the furthest act reached
 		act_tab = 0
 		for i in D.ACTS.size():
 			if D.ACTS[i].areas[0] in game.hero.unlocked: act_tab = i
-	var tabs = _row(v)
+	var tabs = _row(v, 8)
 	for i in D.ACTS.size():
-		_button(tabs, "Act %d" % (i + 1), open_waypoint.bind(i), 140, Color(1, 0.85, 0.4) if i == act_tab else null)
-	for act in [D.ACTS[act_tab]]:
-		_label(v, act.name, Color(0.6, 0.85, 1.0), 17)
-		for id in act.areas:
-			var a = D.AREAS[id]
-			var open = id in game.hero.unlocked
-			var done = "   (boss slain)" if id in game.hero.killed else ""
-			var b = _button(v, "%s   -  area level %d%s" % [a.name, a.level, done] if open else "???", game.travel.bind(id), 440)
-			b.disabled = not open
-	_button(v, "Close", close, 440)
+		var open = D.ACTS[i].areas[0] in game.hero.unlocked
+		var t = _tile(tabs, "m_lock", "Act " + ROMAN[i], open_waypoint.bind(i), 36, 60)
+		t.tex = U.icon("m_map" if open else "m_lock")
+		t.selected = i == act_tab
+		t.dim = not open
+	var act = D.ACTS[act_tab]
+	_text(v, act.name.split(": ")[1], U.GOLD, 20, "title")
+	var grid = _grid(v, 4, 14)
+	for id in act.areas:
+		var a = D.AREAS[id]
+		var open = id in game.hero.unlocked
+		var done = id in game.hero.killed
+		var t = _tile(grid, "m_lock" if not open else ("m_check" if done else "m_skull"), a.name.trim_suffix(" (optional)") if open else "???",
+			game.travel.bind(id), 74, 190)
+		t.disabled = not open
+		t.tint = U.GOOD if done else Color(1.0, 0.6, 0.45)
+		if open:
+			t.badge = str(a.level)
+			t.set_card({"title": a.name, "sub": "Area level %d" % a.level,
+				"lines": [[U.icon("m_skull"), D.BOSSES[a.boss].name + ("  (slain)" if done else ""), U.GOOD if done else Color(1.0, 0.75, 0.5)]]})
 
-func _tip(item, with_compare):
-	var t = "%s\n%s item, item level %d\n" % [item.name, Hero.RARITY_NAMES[item.rarity], item.ilvl]
-	t += "\n".join(Hero.describe(item))
-	if with_compare:
-		var s = game.hero.slot_for(item)
-		if game.hero.gear.has(s):
-			var cur = game.hero.gear[s]
-			t += "\n\n--- Equipped now: %s ---\n" % cur.name
-			t += "\n".join(Hero.describe(cur))
-	return t
+# ---------- bag ----------
+const DOLL = ["charm1", "helm", "amulet", "weapon", "body", "offhand", "gloves", "belt", "ring1", "charm2", "boots", "ring2", "", "charm3", ""]
+const SLOT_ICON = {"weapon": "i_weapon", "offhand": "i_shield", "helm": "i_helm", "body": "i_body", "gloves": "i_gloves", "boots": "i_boots",
+	"belt": "i_belt", "amulet": "i_amulet", "ring1": "i_ring", "ring2": "i_ring", "charm1": "i_charm", "charm2": "i_charm", "charm3": "i_charm"}
 
 func open_inventory():
-	var v = _start("inventory", "Inventory")
+	var v = _hero_window("inventory", "Bag", "m_bag")
 	var h = game.hero
-	var columns = _row(v)
-	columns.add_theme_constant_override("separation", 22)
-	var left = VBoxContainer.new()
-	columns.add_child(left)
-	_label(left, "Equipped (click to remove)", Color(0.95, 0.82, 0.5))
-	for s in Hero.SLOTS:
-		var label = s.trim_suffix("1").trim_suffix("2").trim_suffix("3").capitalize()
-		if h.gear.has(s):
+	var selling = game.world.is_town
+	var columns = _row(v, 22)
+
+	var doll = _grid(columns, 3, 6)
+	doll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	for s in DOLL:
+		if s == "":
+			var gap = Control.new()
+			gap.custom_minimum_size = Vector2(62, 62)
+			doll.add_child(gap)
+		elif h.gear.has(s):
 			var it = h.gear[s]
-			_button(left, "%s: %s" % [label, it.name], func():
+			var t = _item_tile(doll, it, func():
 				h.unequip(s)
 				game.gear_changed()
-				open_inventory(), 300, Hero.RARITY_COLORS[it.rarity], _tip(it, false))
+				open_inventory(), 62)
+			t.set_card(_item_card(it, false, "" if s == "weapon" else "Click to take off"))
 		else:
-			_button(left, "%s: empty" % label, func(): pass, 300).disabled = true
-	var mid = VBoxContainer.new()
-	columns.add_child(mid)
-	var selling = game.world.is_town
-	_label(mid, "Bag %d/%d  -  click to equip, right-click to %s" % [h.bag.size(), Hero.BAG_SIZE, "sell" if selling else "discard"], Color(0.95, 0.82, 0.5))
-	var grid = GridContainer.new()
-	grid.columns = 2
-	mid.add_child(grid)
-	for i in Hero.BAG_SIZE / 2 * 2:
-		if i >= h.bag.size(): break
+			var icon = "w_" + D.CLASSES[h.cls].weapon if s == "weapon" else SLOT_ICON[s]
+			var t = _tile(doll, icon, "", null, 62)
+			t.dim = true
+			t.tint = U.GOLD_DIM
+			t.set_card({"title": s.rstrip("123").capitalize(), "sub": "Empty"})
+
+	var mid = _col(columns, 8)
+	var grid = _grid(mid, 8, 4)
+	for i in Hero.BAG_SIZE:
+		if i >= h.bag.size():
+			var empty = Panel.new()
+			empty.custom_minimum_size = Vector2(52, 52)
+			empty.add_theme_stylebox_override("panel", U.box(Color(0.075, 0.065, 0.062), Color(0.18, 0.15, 0.11), 1, 6))
+			grid.add_child(empty)
+			continue
 		var it = h.bag[i]
-		var b = _button(grid, it.name, func():
+		var t = _item_tile(grid, it, func():
 			h.equip(i)
 			game.gear_changed()
-			open_inventory(), 215, Hero.RARITY_COLORS[it.rarity], _tip(it, true))
-		b.custom_minimum_size.y = 24
-		b.add_theme_font_size_override("font_size", 12)
-		for st in ["normal", "hover", "pressed"]:
-			var box = _box(Color(0.16, 0.14, 0.13) if st == "normal" else Color(0.28, 0.23, 0.16), Color(0.4, 0.33, 0.22))
-			box.set_content_margin_all(3)
-			b.add_theme_stylebox_override(st, box)
-		b.gui_input.connect(func(ev):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
-				if selling: h.gold += Hero.price(it) / 3
-				h.bag.remove_at(i)
-				game.gear_changed()
-				open_inventory())
-	if h.bag.is_empty():
-		_label(mid, "Nothing yet. Press F next to an item to pick it up.", Color(0.6, 0.6, 0.6))
-	elif selling:
-		_button(mid, "Sell all Normal and Magic gear", func():
+			open_inventory(), 52)
+		var foot = "Click: wear    Right-click: " + ("sell for %d gold" % (Hero.price(it) / 3) if selling else "discard")
+		t.set_card(_item_card(it, true, foot))
+		t.right_click = func():
+			if selling: h.gold += Hero.price(it) / 3
+			h.bag.remove_at(i)
+			game.gear_changed()
+			open_inventory.call_deferred()
+	var under = _row(mid, 20)
+	under.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Gold"))
+	under.add_child(U.chip(U.icon("m_bag"), "%d/%d" % [h.bag.size(), Hero.BAG_SIZE], U.FAINT, "Bag space"))
+	if selling:
+		var sell = _button(under, "m_sell", "Sell junk", func():
 			for i in range(h.bag.size() - 1, -1, -1):
 				var it = h.bag[i]
 				if it.rarity < 2 and it.slot != "charm":
 					h.gold += Hero.price(it) / 3
 					h.bag.remove_at(i)
-			open_inventory(), 440)
-	var right = VBoxContainer.new()
-	columns.add_child(right)
-	_label(right, "Character", Color(0.95, 0.82, 0.5))
-	var st = h.st
-	_label(right, "Strength %d\nDexterity %d\nIntelligence %d\n\nLife %d\nMana %d\nDamage %d to %d\nAttacks per second %.2f\nCritical chance %d%%\nIncreased damage %d%%\nArmour %d\nBlock %d%%\nFire res %d%%\nCold res %d%%\nLightning res %d%%\nChaos res %d%%\nMovement %.1f\nLife per second %.1f" % [st.str, st.dex, st.int, st.life, st.mana, st.min, st.max, st.aps, st.crit, st.inc_dmg, st.armor, st.block, st.res_fire, st.res_cold, st.res_light, st.res_chaos, st.move, st.regen])
-	_button(v, "Close  (I)", close, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			game.gear_changed()
+			open_inventory(), 130)
+		sell.tooltip_text = "Sells all Normal and Magic gear in the bag"
+		sell.disabled = not h.bag.any(func(it): return it.rarity < 2 and it.slot != "charm")
 
+	var right = _col(columns, 5)
+	right.custom_minimum_size.x = 190
+	var st = h.st
+	for s in [["a_life", str(st.life), "Life"], ["a_mana", str(st.mana), "Mana"], ["m_attack", "%d - %d" % [st.min, st.max], "Damage"],
+			["a_speed", "%.2f" % st.aps, "Attacks per second"], ["a_crit", "%d%%" % st.crit, "Critical chance"], ["a_inc_dmg", "%d%%" % st.inc_dmg, "Increased damage"],
+			["a_armor", str(int(st.armor)), "Armour"], ["a_block", "%d%%" % st.block, "Block"], ["a_move", "%.1f" % st.move, "Movement"], ["a_regen", "%.1f" % st.regen, "Life per second"]]:
+		right.add_child(U.chip(U.icon(s[0]), s[1], U.INK, s[2], 20, 16))
+	var res = _grid(right, 2, 10)
+	for r in [["res_fire", D.ELEMENT_COLORS.fire, "Fire"], ["res_cold", D.ELEMENT_COLORS.cold, "Cold"], ["res_light", D.ELEMENT_COLORS.light, "Lightning"], ["res_chaos", D.ELEMENT_COLORS.chaos, "Chaos"]]:
+		res.add_child(U.chip(U.icon("a_" + r[0]), "%d%%" % st[r[0]], r[1], r[2] + " resistance", 20, 16))
+	var attrs = _row(right, 10)
+	for s in [["a_str", st.str, "Strength"], ["a_dex", st.dex, "Dexterity"], ["a_int", st.int, "Intelligence"]]:
+		attrs.add_child(U.chip(U.icon(s[0]), str(s[1]), U.GOLD, s[2], 18, 15))
+
+# ---------- trading ----------
 func open_vendor():
-	var v = _start("vendor", "Vendor")
+	var v = _start("vendor", "Trader", "m_coins")
 	var h = game.hero
-	_label(v, "Your gold: %d" % h.gold, Color(1, 0.85, 0.4)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var top = _row(v, 24)
+	top.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Your gold", 26, 22))
+	var grid = _grid(v, 4, 12)
 	for i in game.stock.size():
 		var it = game.stock[i]
 		var cost = Hero.price(it)
-		var b = _button(v, "%s   -  %d gold" % [it.name, cost], func():
+		var col = _col(grid, 2)
+		var t = _item_tile(col, it, func():
 			if h.gold >= cost and h.bag.size() < Hero.BAG_SIZE:
 				h.gold -= cost
 				h.bag.append(it)
 				game.stock.remove_at(i)
-				open_vendor(), 460, Hero.RARITY_COLORS[it.rarity], _tip(it, true))
-		b.disabled = h.gold < cost
-	_label(v, "To sell, open your inventory (I) here in the village and right-click items.", Color(0.65, 0.65, 0.65), 13)
-	_button(v, "Close", close, 460)
+				open_vendor(), 76)
+		t.disabled = h.gold < cost
+		t.set_card(_item_card(it, true, "Click to buy" if h.gold >= cost else "Not enough gold"))
+		var price = U.chip(U.icon("m_coins"), str(cost), U.GOLD if h.gold >= cost else U.BAD, "", 16, 15)
+		price.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_child(price)
+	_button(v, "m_bag", "Sell from bag", open_inventory, 200)
 
 # ---------- the smith ----------
-var smith_tab = "relic"
-var smith_slot = "weapon"
+func _cost_row(parent, cost, gold):
+	var h = game.hero
+	var row = _row(parent, 16)
+	for k in cost:
+		var have = h.parts.get(k, 0)
+		var icon = "p_" + k if U.icon("p_" + k) != null else "m_relic"
+		row.add_child(U.chip(U.icon(icon), "%d/%d" % [have, cost[k]], U.GOOD if have >= cost[k] else U.BAD, C.TROPHIES.get(k, "Moonsilver" if k == "moon" else C.PARTS.get(k, {}).get("name", k))))
+	row.add_child(U.chip(U.icon("m_coins"), str(gold), U.GOOD if h.gold >= gold else U.BAD, "Gold"))
+	return row
+
+func _cost_lines(cost, gold):
+	var h = game.hero
+	var lines = []
+	for k in cost:
+		var have = h.parts.get(k, 0)
+		var name = C.PARTS[k].name if C.PARTS.has(k) else ("Moonsilver" if k == "moon" else C.TROPHIES.get(k, k))
+		var icon = "p_" + k if U.icon("p_" + k) != null else "m_relic"
+		lines.append([U.icon(icon), "%s  %d/%d" % [name, have, cost[k]], U.GOOD if have >= cost[k] else U.BAD])
+	lines.append([U.icon("m_coins"), "%d gold" % gold, U.GOOD if h.gold >= gold else U.BAD])
+	return lines
 
 func open_smith(tab = ""):
 	if tab != "": smith_tab = tab
-	var v = _start("smith", "The Camp Smith")
+	var v = _start("smith", "Smith", "m_anvil")
 	var h = game.hero
-	var have = []
-	for k in C.PARTS: have.append("%s %d" % [C.PARTS[k].name, h.parts.get(k, 0)])
-	if h.hunt_open(): have.append("Moonsilver %d" % h.parts.get("moon", 0))
-	_label(v, "Gold %d     %s" % [h.gold, "    ".join(have)], Color(1, 0.85, 0.4), 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var tabs = _row(v)
-	for t in [["relic", "Trophy relics"], ["temper", "Temper"], ["imbue", "Imbue"]]:
-		_button(tabs, t[1], open_smith.bind(t[0]), 180, Color(1, 0.85, 0.4) if smith_tab == t[0] else null)
+	var have = _row(v, 18)
+	have.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Gold"))
+	for k in C.PARTS:
+		have.add_child(U.chip(U.icon("p_" + k), str(h.parts.get(k, 0)), C.PARTS[k].color, "%s  -  from %s" % [C.PARTS[k].name, C.PARTS[k].from.get_slice(", ", 0) + " and others"]))
+	if h.hunt_open(): have.add_child(U.chip(U.icon("p_moon"), str(h.parts.get("moon", 0)), Color(0.75, 0.9, 1.0), "Moonsilver"))
+	var tabs = _row(v, 10)
+	for t in [["relic", "m_relic", "Relics"], ["temper", "m_temper", "Temper"], ["imbue", "m_imbue", "Imbue"]]:
+		var tile = _tile(tabs, t[1], t[2], open_smith.bind(t[0]), 44, 80)
+		tile.selected = smith_tab == t[0]
 	if smith_tab == "relic":
-		_label(v, "Each boss leaves a trophy. The smith turns it into something only that boss could give.", Color(0.8, 0.78, 0.74), 13)
-		var list = _scroll(v, Vector2(980, 400))
+		var list = _scroll(v, Vector2(640, 330))
+		var grid = _grid(list, 8, 10)
 		# relics you can work on come first
 		var order = C.RELICS.keys()
 		var mine = order.filter(func(b): return h.parts.get(b, 0) > 0)
 		for boss in mine + order.filter(func(b): return not b in mine):
 			var r = C.RELICS[boss]
-			var row = _row(list)
-			row.alignment = BoxContainer.ALIGNMENT_BEGIN
-			var tip = []
-			for k in r.stats: tip.append(Hero.stat_text(k, r.stats[k]))
-			if r.slot == "weapon": tip.append("Made in your class's weapon type")
-			var ok = h.has_parts(h.relic_cost(boss), r.gold) and h.bag.size() < Hero.BAG_SIZE
-			var b = _button(row, r.name, func():
-				if h.make_relic(boss): _crafted("relic"), 230, Hero.RARITY_COLORS[3], "\n".join(tip))
-			b.disabled = not ok
-			_label(row, C.cost_text(h.relic_cost(boss), r.gold, h.parts), Color(0.7, 0.9, 0.7) if ok else Color(0.65, 0.6, 0.58), 12).custom_minimum_size.x = 640
-	else:
-		var slots = GridContainer.new()
-		slots.columns = 4
-		v.add_child(slots)
-		for s in Hero.SLOTS:
-			if s.begins_with("charm") or not h.gear.has(s): continue
-			var it = h.gear[s]
-			var plus = " +%d" % it.temper if it.get("temper", 0) > 0 else ""
-			_button(slots, s.capitalize() + plus, func():
-				smith_slot = s
-				open_smith(), 170, Color(1, 0.9, 0.5) if smith_slot == s else Hero.RARITY_COLORS[it.rarity], "\n".join(Hero.describe(it)))
-		if not h.gear.has(smith_slot): smith_slot = "weapon"
-		var item = h.gear[smith_slot]
-		_label(v, "%s\n%s" % [item.name, "\n".join(Hero.describe(item))], Hero.RARITY_COLORS[item.rarity], 14)
-		if smith_tab == "temper":
-			if item.get("temper", 0) >= BAL.TEMPER_MOON_MAX:
-				_label(v, "This item is tempered as far as it can go.", Color(0.8, 0.8, 0.8))
-			else:
-				var c = h.temper_cost(item)
-				var b = _button(v, "Temper to +%d" % (item.get("temper", 0) + 1), func():
-					if h.temper(smith_slot): _crafted("temper"), 300)
-				b.disabled = not h.has_parts(c.parts, c.gold)
-				_label(v, C.cost_text(c.parts, c.gold, h.parts), Color(0.75, 0.75, 0.7), 13)
+			var cost = h.relic_cost(boss)
+			var ok = h.has_parts(cost, r.gold) and h.bag.size() < Hero.BAG_SIZE
+			var kind = r.get("type", D.CLASSES[h.cls].weapon if r.slot == "weapon" else r.slot)
+			var icon = U.icon("w_" + D.CLASSES[h.cls].weapon) if r.slot == "weapon" else U.icon("i_" + str(kind))
+			if icon == null: icon = U.icon("i_" + r.slot.rstrip("123"))
+			var t = _tile(grid, icon, "", func():
+				if h.make_relic(boss): _crafted("relic"), 66)
+			t.tint = Hero.RARITY_COLORS[3]
+			t.dim = not ok
+			var lines = []
+			for k in r.stats: lines.append([U.stat_icon(k), Hero.stat_text(k, r.stats[k])])
+			lines.append([null, "Cost", U.FAINT])
+			lines.append_array(_cost_lines(cost, r.gold))
+			t.set_card({"title": r.name, "color": Hero.RARITY_COLORS[3], "sub": "From " + D.BOSSES[boss].name, "lines": lines})
+		_text(v, "Each boss trophy makes one kind of relic.", U.FAINT, 14)
+		return
+	var slots = _row(v, 6)
+	if not h.gear.has(smith_slot): smith_slot = "weapon"
+	for s in Hero.SLOTS:
+		if s.begins_with("charm") or not h.gear.has(s): continue
+		var it = h.gear[s]
+		var t = _item_tile(slots, it, func():
+			smith_slot = s
+			open_smith(), 56)
+		t.selected = smith_slot == s
+		t.set_card(_item_card(it))
+	var item = h.gear[smith_slot]
+	var shown = _row(v)
+	shown.add_child(U.card(_item_card(item)))
+	if smith_tab == "temper":
+		if item.get("temper", 0) >= BAL.TEMPER_MOON_MAX:
+			_text(v, "Fully tempered.", U.GOLD)
 		else:
-			_label(v, "Choose one line to add. Imbuing again replaces it. Costs %d parts and %d gold." % [BAL.IMBUE_PARTS, BAL.IMBUE_GOLD], Color(0.8, 0.78, 0.74), 13)
-			for part in C.IMBUE:
-				var row = _row(v)
-				_label(row, C.PARTS[part].name, C.PARTS[part].color, 14).custom_minimum_size.x = 110
-				for key in C.IMBUE[part]:
-					var what = D.AFFIXES[key][0].replace("%d%%", "%").replace("+%d", "+").replace("%d ", "").replace("Adds ", "added ")
-					var b = _button(row, what, func():
-						if h.imbue(smith_slot, part, key): _crafted("imbue"), 290)
-					b.disabled = not h.has_parts({part: BAL.IMBUE_PARTS}, BAL.IMBUE_GOLD)
-	_button(v, "Close  (Esc)", close, 260).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var c = h.temper_cost(item)
+			_cost_row(v, c.parts, c.gold)
+			var b = _button(v, "m_temper", "Temper to +%d" % (item.get("temper", 0) + 1), func():
+				if h.temper(smith_slot): _crafted("temper"), 240)
+			b.disabled = not h.has_parts(c.parts, c.gold)
+	else:
+		var row = _row(v, 16)
+		for part in C.IMBUE:
+			var col = _col(row, 6)
+			col.add_child(U.picture(U.icon("p_" + part), 28, C.PARTS[part].color))
+			for key in C.IMBUE[part]:
+				var what = D.AFFIXES[key][0].replace("%d%%", "%").replace("+%d", "+").replace("%d ", "").replace("Adds ", "added ")
+				var t = _tile(col, U.stat_icon(key), "", func():
+					if h.imbue(smith_slot, part, key): _crafted("imbue"), 46)
+				t.tint = C.PARTS[part].color
+				t.disabled = not h.has_parts({part: BAL.IMBUE_PARTS}, BAL.IMBUE_GOLD)
+				t.selected = item.get("imbue", "") == key
+				var lines = [[U.stat_icon(key), what]]
+				lines.append_array(_cost_lines({part: BAL.IMBUE_PARTS}, BAL.IMBUE_GOLD))
+				t.set_card({"title": "Imbue", "color": C.PARTS[part].color, "lines": lines})
+		_text(v, "One imbued line per item.", U.FAINT, 14)
 
 func _crafted(tab):
 	game.sfx.play("level")

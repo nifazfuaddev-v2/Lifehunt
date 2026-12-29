@@ -1,0 +1,5 @@
+CREDITS
+  Icons   game-icons.net, licensed CC BY 3.0
+          (https://creativecommons.org/licenses/by/3.0/), recoloured.
+          Artists: darkzaitzev, delapouite, guard13007, lorc, lucasms, sbed, skoll, willdabeast, zeromancer.
+  Fonts   Cinzel and Alegreya Sans, SIL Open Font License 1.1.
