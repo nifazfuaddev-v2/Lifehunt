@@ -1,10 +1,26 @@
-LIFEHUNT  -  Overhaul, part 2
+LIFEHUNT  -  Overhaul, part 3
 
 PLAY (Windows 10/11, 64-bit)
   Extract BOTH downloads into the same folder (Lifehunt.exe and
   Lifehunt.pck must sit side by side), then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OVERHAUL, PART 3: THE FROZEN NORTH
+  New Act 2      All 8 areas rebuilt in 3D: frozen fjord, longhall, barrow,
+                 dragon's hoard, Ironwood, the Well of Urd and the Hall of Hel.
+  New foes       Draugr, frost wolves, oathbreakers, frost trolls, seidr
+                 witches and gallows wights.
+  New bosses     Glamr, Gullveig, Hrimgrim, Ragnvald, Fafnir, Skoll, Urd, Hel.
+                 Their attacks are the same as the old Act 2 bosses.
+  Your save      Old progress, items, trophies and Hearts carry over under
+                 their new names.
+  The Hunt       Hunting an Act 1 or Act 2 boss now happens in 3D.
+  WHAT TO CHECK
+    FPS in the snow areas (the pines and falling snow are new).
+    Anything hidden behind trees, cliffs or palisades.
+    Monsters that are hard to tell apart.
+  Still to come: Acts 3 to 5, music and sound.
 
 OVERHAUL, PART 2: THE NEW INTERFACE
   Icons          Skills, items, stats and menus are pictures now. Rest the
@@ -21,12 +37,11 @@ OVERHAUL, PART 2: THE NEW INTERFACE
     Anything you have to hunt for, or an icon whose meaning is unclear.
     Text or windows that look too small on your screen (F11 for fullscreen).
     FPS in a busy fight on High, and how the animations look.
-  Still to come: the Norse realm, the other acts, music and sound.
 
 OVERHAUL, PART 1: THE UNDERWORLD
   New art        The village and Act 1 are now in 3D: new heroes, monsters,
                  bosses and Greek underworld maps, with animations.
-                 Acts 2 to 5 and the Hunt still use the old 2D art and names.
+                 Acts 3 to 5 still use the old 2D art and names.
   Sprint         Hold Shift. The green bar above the skills is your stamina.
   Solid bodies   No more walking through villagers, monsters or bosses.
   No touch harm  Only attacks hurt. Watch for the red arc or circle.

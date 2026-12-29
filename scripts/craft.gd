@@ -2,11 +2,11 @@ extends RefCounted
 # Crafting: monster parts, boss trophies and what the village smith makes of them.
 
 const PARTS = {
-	"hide": {"name": "Tough Hide", "color": Color(0.75, 0.5, 0.35), "from": "Mud Crabs, Mangrove Brutes, Scarecrows, Shellbacks, Rams, Cairn Guards"},
-	"fang": {"name": "Sharp Fang", "color": Color(0.95, 0.9, 0.8), "from": "Night Jackals, Marsh Toads, Kites, Dacoits, Adders, Crows, Vultures"},
-	"marrow": {"name": "Old Marrow", "color": Color(0.8, 0.75, 0.5), "from": "Bone Archers, Bloated Dead, Tax Wraiths, Drummers, Rot Caps, Ash Ghouls, Scribes"},
-	"silk": {"name": "River Silk", "color": Color(0.45, 0.7, 0.95), "from": "Drowned Spirits, River Witches, Grave Ghosts, Menders, Mist Walkers, Monks"},
-	"glow": {"name": "Aleya Glass", "color": Color(1.0, 0.92, 0.35), "from": "Aleya Lights, Marked Beasts, Tree Haunts, Lamp Eels, Thunder Drummers, Pyre Keepers"},
+	"hide": {"name": "Tough Hide", "color": Color(0.75, 0.5, 0.35), "from": "Styx Crabs, Cyclops Thralls, Frost Trolls, Shellbacks, Rams, Cairn Guards"},
+	"fang": {"name": "Sharp Fang", "color": Color(0.95, 0.9, 0.8), "from": "Hounds of Hades, Acheron Toads, Frost Wolves, Oathbreakers, Adders, Crows, Vultures"},
+	"marrow": {"name": "Old Marrow", "color": Color(0.8, 0.75, 0.5), "from": "Bone Archers, Plague Dead, Seidr Witches, Drummers, Rot Caps, Ash Ghouls, Scribes"},
+	"silk": {"name": "River Silk", "color": Color(0.45, 0.7, 0.95), "from": "Restless Shades, Priestesses of Hecate, Draugr, Menders, Mist Walkers, Monks"},
+	"glow": {"name": "Wisp Glass", "color": Color(1.0, 0.92, 0.35), "from": "Hecate's Lamps, Marked Beasts, Gallows Wights, Lamp Eels, Thunder Drummers, Pyre Keepers"},
 }
 
 const MONSTER_PART = {"wretch": "silk", "crab": "hide", "spitter": "fang", "hound": "fang", "bloat": "marrow",
@@ -26,7 +26,7 @@ const IMBUE = {
 const TROPHIES = {
 	"gorm": "Shore Tyrant's Claw", "leech": "Echidna's Scale", "magistrate": "Gate Hound's Collar", "glutton": "Cyclops Eye",
 	"osric": "Strategos' Signet", "thornmaw": "Asterion's Horn", "vell": "Gorgon Serpent", "maelor": "Shard of Thanatos' Scythe",
-	"mamdo": "Grave Walker's Shroud", "gechho": "Hanging Wife's Braid", "overseer": "Overseer's Whip", "raghu": "Dacoit King's Sash", "moni": "Jokkho's Lock", "baghui": "Man-Tiger's Claw", "caller": "Echo Stone", "zamindar": "Landlord's Seal", "karkat": "Crab Mother's Claw", "moulder": "Witch's Spore Pouch", "kalnagini": "Night Serpent's Fang", "pearl": "Flawless Pearl", "hawker": "Merchant's Scales", "andha": "Ferryman's Coin", "mani": "Hood Jewel", "kaalnaag": "Thousandth Scale", 
+	"mamdo": "Glamr's Grave Cloth", "gechho": "Gullveig's Burnt Braid", "overseer": "Jotun Heartice", "raghu": "Oathbreaker's Ring", "moni": "Wyrm Scale", "baghui": "Sun-Eater's Fang", "caller": "Norn's Thread", "zamindar": "Crown of Helheim", "karkat": "Crab Mother's Claw", "moulder": "Witch's Spore Pouch", "kalnagini": "Night Serpent's Fang", "pearl": "Flawless Pearl", "hawker": "Merchant's Scales", "andha": "Ferryman's Coin", "mani": "Hood Jewel", "kaalnaag": "Thousandth Scale", 
 	"meghdanob": "Cloud Giant's Knuckle", "jatadhari": "Hermit's Matted Lock", "bajpakhi": "Thunder Hawk's Talon", "kupi": "Crone's Last Wick", "shila": "Living Stone", "toad": "Rain Caller's Throat", "kapalik": "Kapalik's Bowl", "jhor": "Eye of the Nor'wester", "warden_gate": "Warden's Gate Key", "chita": "Pyre Queen's Ember", "shakun": "Carrion Lord's Quill", "jora": "Twin Skull Bead", "lekhok": "Judge's Reed Pen", "shikol": "Unbroken Link", "mashan": "Ash of Mashan", "first": "The First Arrow", 
 }
 
@@ -40,14 +40,14 @@ const RELICS = {
 	"thornmaw": {"name": "Heartwood Striders", "slot": "boots", "type": "boots", "stats": {"move": 25, "life": 45, "regen": 6, "res_light": 20}, "parts": {"hide": 16, "glow": 6}, "gold": 350},
 	"vell": {"name": "Mask of the Night Call", "slot": "helm", "type": "helm", "stats": {"inc_elem": 35, "mana": 50, "res_cold": 30, "crit": 6}, "parts": {"silk": 18, "glow": 8}, "gold": 420},
 	"maelor": {"name": "Kingsbane", "slot": "weapon", "type": "", "stats": {"inc_dmg": 110, "speed": 15, "crit": 10, "leech": 2}, "parts": {"hide": 10, "fang": 10, "marrow": 10, "silk": 10, "glow": 10}, "gold": 800},
-	"mamdo": {"name": "Shroudcloth Belt", "slot": "belt", "type": "belt", "stats": {"life": 70, "res_chaos": 25, "evade": 6}, "parts": {"silk": 10, "hide": 6}, "gold": 300},
-	"gechho": {"name": "Braidknot Ring", "slot": "ring", "type": "ring", "stats": {"inc_elem": 30, "dot": 25, "res_chaos": 20}, "parts": {"silk": 12, "glow": 6}, "gold": 350},
-	"overseer": {"name": "Overseer's Grip", "slot": "gloves", "type": "gloves", "stats": {"speed": 14, "add_dmg": 14, "crit_multi": 30}, "parts": {"hide": 14, "fang": 10}, "gold": 420},
-	"raghu": {"name": "Night Raider's Sash", "slot": "belt", "type": "belt", "stats": {"move": 10, "cdr": 8, "life": 55, "rarity": 30}, "parts": {"fang": 16, "silk": 6}, "gold": 450},
-	"moni": {"name": "Seven-Jar Amulet", "slot": "amulet", "type": "amulet", "stats": {"rarity": 60, "inc_dmg": 35, "res_light": 30}, "parts": {"marrow": 16, "glow": 8}, "gold": 500},
-	"baghui": {"name": "Tigerhide Coat", "slot": "body", "type": "body", "stats": {"life": 130, "crit": 8, "move": 6, "res_fire": 30}, "parts": {"hide": 20, "fang": 12}, "gold": 600},
-	"caller": {"name": "Hood of Voices", "slot": "helm", "type": "helm", "stats": {"mana": 90, "inc_elem": 35, "cdr": 10, "res_cold": 30}, "parts": {"silk": 20, "glow": 12}, "gold": 650},
-	"zamindar": {"name": "Seal of the Haveli", "slot": "ring", "type": "ring", "stats": {"leech": 3, "life": 90, "inc_dmg": 45, "res_fire": 25}, "parts": {"marrow": 20, "silk": 14, "fang": 14}, "gold": 900},
+	"mamdo": {"name": "Gravecloth Belt", "slot": "belt", "type": "belt", "stats": {"life": 70, "res_chaos": 25, "evade": 6}, "parts": {"silk": 10, "hide": 6}, "gold": 300},
+	"gechho": {"name": "Thrice-Burned Ring", "slot": "ring", "type": "ring", "stats": {"inc_elem": 30, "dot": 25, "res_chaos": 20}, "parts": {"silk": 12, "glow": 6}, "gold": 350},
+	"overseer": {"name": "Jotun's Grip", "slot": "gloves", "type": "gloves", "stats": {"speed": 14, "add_dmg": 14, "crit_multi": 30}, "parts": {"hide": 14, "fang": 10}, "gold": 420},
+	"raghu": {"name": "Oathbreaker's Sash", "slot": "belt", "type": "belt", "stats": {"move": 10, "cdr": 8, "life": 55, "rarity": 30}, "parts": {"fang": 16, "silk": 6}, "gold": 450},
+	"moni": {"name": "Dragonhoard Amulet", "slot": "amulet", "type": "amulet", "stats": {"rarity": 60, "inc_dmg": 35, "res_light": 30}, "parts": {"marrow": 16, "glow": 8}, "gold": 500},
+	"baghui": {"name": "Sun-Eater Pelt", "slot": "body", "type": "body", "stats": {"life": 130, "crit": 8, "move": 6, "res_fire": 30}, "parts": {"hide": 20, "fang": 12}, "gold": 600},
+	"caller": {"name": "Hood of the Norn", "slot": "helm", "type": "helm", "stats": {"mana": 90, "inc_elem": 35, "cdr": 10, "res_cold": 30}, "parts": {"silk": 20, "glow": 12}, "gold": 650},
+	"zamindar": {"name": "Seal of Helheim", "slot": "ring", "type": "ring", "stats": {"leech": 3, "life": 90, "inc_dmg": 45, "res_fire": 25}, "parts": {"marrow": 20, "silk": 14, "fang": 14}, "gold": 900},
 	"karkat": {"name": "Carapace Shield", "slot": "shield", "type": "shield", "stats": {"block": 22, "life": 100, "armor": 120, "res_cold": 30}, "parts": {"hide": 24, "silk": 10}, "gold": 900},
 	"moulder": {"name": "Mouldbound Boots", "slot": "boots", "type": "boots", "stats": {"move": 28, "life": 90, "res_chaos": 35, "dot": 30}, "parts": {"marrow": 22, "hide": 10}, "gold": 950},
 	"kalnagini": {"name": "Kalnagini's Kiss", "slot": "amulet", "type": "amulet", "stats": {"dot": 45, "poison": 25, "crit": 8, "res_chaos": 25}, "parts": {"fang": 24, "glow": 10}, "gold": 1000},

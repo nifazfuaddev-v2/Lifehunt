@@ -251,6 +251,9 @@ func _beast(time: float, moving: bool):
 	else:
 		_part("leg_fl", Vector3(s * 0.6 * go - bite * 0.5, 0, 0)); _part("leg_br", Vector3(s * 0.6 * go, 0, 0))
 		_part("leg_fr", Vector3(-s * 0.6 * go - bite * 0.5, 0, 0)); _part("leg_bl", Vector3(-s * 0.6 * go, 0, 0))
+		var flap = sin(time * 2.2) * 0.14 + bite * 0.6
+		_part("wing_l", Vector3(0, 0, flap))
+		_part("wing_r", Vector3(0, 0, -flap))
 		_part("tail", Vector3(sin(time * 3.0) * 0.12, sin(time * 2.0) * 0.3, 0))
 		var puff = 1.0 + max(0.0, sin(time * 4.0)) * 0.15 + bite * 0.3
 		if parts.has("throat"): parts.throat[0].scale = Vector3.ONE * puff

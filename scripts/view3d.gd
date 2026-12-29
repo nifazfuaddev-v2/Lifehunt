@@ -15,9 +15,14 @@ const FOES = {"wretch": ["shade_foe", 0, 1.0], "crab": ["crab", 1, 0.68], "spitt
 	"bloat": ["plague", 0, 1.0], "skeleton": ["skeleton", 0, 1.0], "brute": ["cyclops", 0, 0.86], "acolyte": ["priestess", 0, 0.98], "wisp": ["", 2, 1.0]}
 const BOSS_MODELS = {"gorm": ["karkinos", 1, 1.0], "leech": ["echidna", 0, 1.35], "magistrate": ["cerberus", 1, 1.4], "glutton": ["polyphemus", 0, 1.45],
 	"osric": ["strategos", 0, 1.45], "thornmaw": ["minotaur", 0, 1.3], "vell": ["medusa", 0, 1.35], "maelor": ["thanatos", 0, 1.3]}
+const NORSE_FOES = {"mamdo": ["draugr", 0, 1.0], "kite": ["wolf", 1, 0.9], "dacoit": ["oathbreaker", 0, 1.0],
+	"scarecrow": ["troll", 0, 0.95], "taxman": ["seidr", 0, 1.0], "haunt": ["wight", 0, 1.0]}
+const NORSE_BOSSES = {"mamdo": ["glamr", 0, 1.3], "gechho": ["gullveig", 0, 1.35], "overseer": ["hrimgrim", 0, 1.3], "raghu": ["ragnvald", 0, 1.4],
+	"moni": ["fafnir", 1, 1.6], "baghui": ["skoll", 1, 1.35], "caller": ["urd", 0, 1.35], "zamindar": ["hel", 0, 1.35]}
 const WEAPON_UP = {"sword": Vector3(0, 0.45, 0.9), "dagger": Vector3(0, 0.2, 1), "axe": Vector3(0, 0.75, 0.65), "mace": Vector3(0, 0.7, 0.7),
 	"claw": Vector3(0, -0.35, 1), "spear": Vector3(0, 1, 0.25), "bow": Vector3(0, 1, 0.1), "wand": Vector3(0, 0.6, 0.8), "staff": Vector3(0, 1, 0.08)}
-# floor material, floor tint, wall tint, fill light colour, brazier colour, river colour
+# floor material, floor tint, wall tint, fill light colour, brazier colour, river colour, dressing
+# dressing: "" stone halls, "wild" snowfields and cliffs, "hall" timber longhall, "cave" rock
 const LOOKS = {
 	"town": ["earth", "8a7864", "a89880", "7484b0", "ff9440", "0c2a30"],
 	"saltshore": ["earth", "77766a", "8a8c88", "6c8cb8", "ff9440", "0e4a48"],
@@ -28,10 +33,21 @@ const LOOKS = {
 	"thornwood": ["flag", "70705c", "847c68", "607898", "ff8c38", "203010"],
 	"chapel": ["flag", "7c7c98", "8c88a8", "7874c0", "b478ff", "241048"],
 	"keep": ["flag", "645c6c", "6c6478", "8070b0", "ff5838", "400a14"],
+	"redroad": ["snow", "aab8cc", "8890a0", "6480b0", "ff8c38", "124060", "wild"],
+	"indigo": ["snow", "b4bccc", "9098a8", "7488b8", "ffa040", "1a3c58", "wild"],
+	"works": ["earth", "6c5a48", "7a7068", "64789c", "ff8028", "102838", "hall"],
+	"hollow": ["earth", "6e7078", "787c88", "5c70a0", "ff9440", "0e2430", "cave"],
+	"court": ["flag", "8a7c60", "8c8068", "908460", "ffc04c", "403008", "cave"],
+	"shal": ["snow", "7c8ca4", "606878", "4c6488", "90d0ff", "0c2c44", "wild"],
+	"well": ["snow", "8c94b4", "70748c", "6868a8", "80b8ff", "142860", "wild"],
+	"haveli": ["flag", "58687c", "5c6878", "5878a8", "60e0c0", "0c4038", "hall"],
 }
 
 static func covers(world) -> bool:
-	return world != null and (world.is_town or LOOKS.has(world.area_id))
+	return world != null and (world.is_town or LOOKS.has(look_of(world)))
+
+static func look_of(world) -> String:
+	return "town" if world.is_town else world.area.get("look", world.area_id)
 
 var quality := 2
 var built = null          # the world the scenery belongs to
@@ -51,6 +67,8 @@ var marker_shader: Shader
 var flame_shader: Shader
 var overlays := {}
 var was_dodging := {}
+var dressing := ""
+var snow: CPUParticles3D
 
 func _ready():
 	var we := WorldEnvironment.new()
@@ -156,6 +174,7 @@ func mouse_world() -> Vector2:
 
 func clear():
 	if scenery: scenery.queue_free()
+	snow = null
 	scenery = null
 	built = null
 	for a in actors.values(): a.queue_free()
@@ -240,7 +259,8 @@ func build(world):
 	built = world
 	scenery = Node3D.new()
 	add_child(scenery)
-	var look = LOOKS["town" if world.is_town else world.area_id]
+	var look = LOOKS[look_of(world)]
+	dressing = look[6] if look.size() > 6 else ""
 	env.ambient_light_color = Color(look[3])
 	env.ambient_light_energy = 1.45
 	sun.light_color = Color(look[3]).lightened(0.3)
@@ -262,7 +282,7 @@ func build(world):
 	ground.mesh = st.commit()
 	var gm: StandardMaterial3D = M.all()[look[0]].duplicate()
 	gm.albedo_color = Color(look[1])
-	gm.uv1_scale = Vector3.ONE * (0.28 if look[0] == "flag" else 0.22)
+	gm.uv1_scale = Vector3.ONE * (0.28 if look[0] == "flag" else 0.16 if look[0] == "snow" else 0.22)
 	ground.material_override = gm
 	scenery.add_child(ground)
 	# the river of the dead, far below
@@ -304,7 +324,10 @@ void fragment(){
 			var inside = (_floor(x - 1, y, world) or _floor(x - 2, y, world)) and (_floor(x + 1, y, world) or _floor(x + 2, y, world)) \
 				and (_floor(x, y - 1, world) or _floor(x, y - 2, world)) and (_floor(x, y + 1, world) or _floor(x, y + 2, world))
 			var front = _floor(x - 1, y, world) or _floor(x, y - 1, world) or _floor(x - 1, y - 1, world)
-			var n = "cell_low%d" % rng.randi_range(0, 1) if front or inside else "cell_wall%d" % rng.randi_range(0, 2)
+			var low = front or inside
+			var n = "cell_low%d" % rng.randi_range(0, 1) if low else "cell_wall%d" % rng.randi_range(0, 2)
+			if dressing in ["wild", "cave"]: n = "cell_rocklow%d" % rng.randi_range(0, 1) if low else "cell_rock%d" % rng.randi_range(0, 2)
+			elif dressing == "hall" and look_of(world) != "haveli": n = "cell_loglow%d" % rng.randi_range(0, 1) if low else "cell_log%d" % rng.randi_range(0, 1)
 			if inside: cover.append(Vector2i(x, y))
 			var t = Transform3D(Basis(Vector3.UP, rng.randi_range(0, 3) * PI * 0.5), at(Vector2(x + 0.5, y + 0.5)))
 			if not lists.has(n): lists[n] = []
@@ -325,8 +348,13 @@ void fragment(){
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			scenery.add_child(mmi)
+	if dressing == "wild": _forest(world, rng)
 	for c in cover:
-		if (c.x + c.y) % 2 == 0: _place("column_c" if (c.x % 4) < 2 else "column_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.45), rng.randf() * TAU, 0.85)
+		if dressing == "wild":
+			if (c.x + c.y) % 3 == 0: _place("pine_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.25), rng.randf() * TAU, rng.randf_range(0.7, 0.95))
+		elif dressing != "":
+			pass
+		elif (c.x + c.y) % 2 == 0: _place("column_c" if (c.x % 4) < 2 else "column_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.45), rng.randf() * TAU, 0.85)
 	var fire = Color(look[4])
 	var free = func(p: Vector2): return not world.solid(p)
 	for ri in world.rooms.size():
@@ -342,7 +370,8 @@ void fragment(){
 			if world.solid(q) and free.call(q + Vector2(0, 1.0)):
 				var pick = rng.randf()
 				var stand = at(Vector2(x, r.position.y + 0.3))
-				if pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_b", stand, rng.randf() * TAU, 0.9)
+				if dressing != "": _north(look_of(world), rng, stand, 0.0)
+				elif pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_b", stand, rng.randf() * TAU, 0.9)
 				elif pick < 0.42: _place("banner", at(Vector2(x, r.position.y + 0.12)), 0.0)
 				elif pick < 0.52: _place("urns" if rng.randf() < 0.5 else "urns2", stand, rng.randf() * TAU)
 			x += 2.6
@@ -352,7 +381,8 @@ void fragment(){
 			if world.solid(q) and free.call(q + Vector2(1.0, 0)):
 				var pick = rng.randf()
 				var stand = at(Vector2(r.position.x + 0.3, y))
-				if pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_c", stand, rng.randf() * TAU, 0.9)
+				if dressing != "": _north(look_of(world), rng, stand, PI * 0.5)
+				elif pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_c", stand, rng.randf() * TAU, 0.9)
 				elif pick < 0.42: _place("banner", at(Vector2(r.position.x + 0.12, y)), PI * 0.5)
 				elif pick < 0.5: _place("statue", stand, PI * 0.35, 0.95)
 				elif pick < 0.56: _place("chest", stand, PI * 0.5)
@@ -364,15 +394,24 @@ void fragment(){
 			if not free.call(q): continue
 			var pick = rng.randf()
 			var yaw = rng.randf() * TAU
-			if pick < 0.45: _place("slabs" if rng.randf() < 0.5 else "slabs2", at(q), yaw)
+			if dressing != "" and pick < 0.75:
+				if dressing == "wild":
+					_place(["drift", "drift_b", "straw", "straw"][rng.randi_range(0, 3)], at(q), yaw, rng.randf_range(0.6, 1.1))
+				elif pick < 0.3: _place("slabs" if rng.randf() < 0.5 else "slabs2", at(q), yaw)
+			elif pick < 0.45: _place("slabs" if rng.randf() < 0.5 else "slabs2", at(q), yaw)
 			elif pick < 0.75: _place("tuft", at(q), yaw, rng.randf_range(0.5, 1.0))
 			elif pick < 0.84 and not world.is_town: _place("bones" if rng.randf() < 0.5 else "bones2", at(q), yaw, 0.8)
 			elif pick < 0.92:
 				var edge = Vector2(a.x if rng.randf() < 0.5 else b.x, q.y)
 				_place("rubble" if rng.randf() < 0.5 else "rubble2", at(edge), yaw, 0.75)
 		if not world.is_town and ri == world.rooms.size() - 1:  # the lair
-			_place("altar", at(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 1.2)), 0.0)
+			var head = at(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 1.2))
+			if look_of(world) == "well": _place("well", head, 0.0, 1.25)
+			elif look_of(world) == "court":
+				for k in [-1.6, 0.0, 1.6]: _place("hoard", head + Vector3(k, 0, 0.1 * abs(k)), rng.randf() * TAU, 1.3 if k == 0.0 else 1.0)
+			else: _place("altar", head, 0.0)
 			for i in [-1, 1]: _brazier(at(Vector2(r.position.x + r.size.x * 0.5 + i * 2.6, r.position.y + 1.4)), fire)
+	if dressing == "wild": _snowfall()
 	if world.is_town:
 		_brazier(at(Vector2(10, 10)), fire)
 		_place("altar", at(Vector2(10, 4.2)), 0.0)
@@ -385,6 +424,86 @@ void fragment(){
 		_place("column_c", at(Vector2(13, 6.6), 0.0), 0.0, 1.0)
 		_brazier(at(Vector2(14.9, 12)), Color("ff5030"))
 		_place("rubble", at(Vector2(5.0, 12.6)), 0.0)
+
+# something standing along a far wall of a northern place
+func _north(id: String, rng: RandomNumberGenerator, stand: Vector3, yaw: float):
+	var pick = rng.randf()
+	var turn = rng.randf() * TAU
+	if dressing == "wild":
+		if pick < 0.3: _place("pine" if rng.randf() < 0.6 else "pine_b", stand, turn, rng.randf_range(0.8, 1.05))
+		elif pick < 0.45: _place("runestone" if rng.randf() < 0.5 else "runestone_b", stand, yaw + rng.randf_range(-0.3, 0.3))
+		elif pick < 0.52: _place("cairn", stand, turn)
+		elif pick < 0.58: _place("ice", stand, turn, rng.randf_range(0.6, 0.9))
+	elif dressing == "hall":
+		if pick < 0.32: _place("post", stand, yaw)
+		elif pick < 0.44: _place("shields", stand, yaw)
+		elif pick < 0.54: _place("banner", stand - Vector3(sin(yaw), 0, cos(yaw)) * 0.2, yaw)
+		elif pick < 0.62: _place("urns" if rng.randf() < 0.5 else "urns2", stand, turn)
+		elif pick < 0.68 and id == "haveli": _place("ice", stand, turn, 0.8)
+	else:
+		if id == "court" and pick < 0.3: _place("hoard", stand, turn, rng.randf_range(0.6, 0.9))
+		elif pick < 0.42: _place("runestone" if rng.randf() < 0.5 else "runestone_b", stand, yaw)
+		elif pick < 0.54: _place("ice", stand, turn, rng.randf_range(0.6, 1.0))
+		elif pick < 0.62: _place("cairn", stand, turn)
+		elif pick < 0.7: _place("shields", stand, yaw)
+
+# pines on the high ground beyond the cliffs, never where they would hide the path
+func _forest(world, rng: RandomNumberGenerator):
+	var lists := {"pine": [], "pine_b": []}
+	for y in range(-3, world.H + 3):
+		for x in range(-3, world.W + 3):
+			if rng.randf() > 0.16: continue
+			var ok = true
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if _floor(x + dx, y + dy, world): ok = false
+			if not ok: continue
+			var close = false
+			for d in range(2, 5):
+				if _floor(x - d, y - d, world) or _floor(x - d, y - d + 1, world) or _floor(x - d + 1, y - d, world): ok = false
+				if _floor(x - d, y, world) or _floor(x, y - d, world) or _floor(x + d, y, world) or _floor(x, y + d, world): close = true
+			if not ok or not close: continue
+			var basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.75, 1.15))
+			lists["pine" if rng.randf() < 0.6 else "pine_b"].append(Transform3D(basis, at(Vector2(x + rng.randf(), y + rng.randf()), 0.5)))
+	for n in lists:
+		var chunks := {}
+		for t in lists[n]:
+			var key = Vector2i(floori(t.origin.x / 14.0), floori(t.origin.z / 14.0))
+			if not chunks.has(key): chunks[key] = []
+			chunks[key].append(t)
+		for key in chunks:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = prop_mesh(n)
+			mm.instance_count = chunks[key].size()
+			for i in chunks[key].size(): mm.set_instance_transform(i, chunks[key][i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			scenery.add_child(mmi)
+
+func _snowfall():
+	snow = CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.045, 0.045)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = Color(0.85, 0.9, 1.0)
+	q.material = m
+	snow.mesh = q
+	snow.amount = 600
+	snow.lifetime = 5.0
+	snow.preprocess = 5.0
+	snow.local_coords = false
+	snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	snow.emission_box_extents = Vector3(14, 0.5, 14)
+	snow.direction = Vector3(0.3, -1, 0.1)
+	snow.spread = 8.0
+	snow.gravity = Vector3.ZERO
+	snow.initial_velocity_min = 1.1
+	snow.initial_velocity_max = 1.8
+	snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scenery.add_child(snow)
 
 # ------------------------------------------------------------------ immediate shapes
 func _take(kind: String, make: Callable) -> Node3D:
@@ -527,6 +646,7 @@ func _hero(p, world, dt):
 func _enemy(e, world, dt):
 	var key = "e%d" % e.id
 	var def = BOSS_MODELS.get(e.type) if e.boss else FOES.get(e.type)
+	if def == null: def = NORSE_BOSSES.get(e.type) if e.boss else NORSE_FOES.get(e.type)
 	if def == null: def = FOES.wretch
 	var base_r = D.BOSSES[e.type].r if e.boss else D.MONSTERS[e.type].r
 	var s = def[2] * clamp(e.r / base_r, 0.8, 1.45)
@@ -542,6 +662,17 @@ func _enemy(e, world, dt):
 			"thornmaw": a.equip("w_axe", "grip_r", WEAPON_UP.axe, 1.9)
 			"vell": a.equip("w_bow", "grip_l", WEAPON_UP.bow, 1.3)
 			"maelor": a.equip("w_scythe", "grip_r", WEAPON_UP.staff, 1.3)
+			"mamdo":
+				if e.boss: a.equip("w_club", "grip_r", WEAPON_UP.mace, 1.3)
+				else:
+					a.equip("w_axe", "grip_r", WEAPON_UP.axe); a.equip("w_shield_old", "grip_l", Vector3(0, 1, 0))
+			"dacoit": a.equip("w_axe", "grip_r", WEAPON_UP.axe, 1.15)
+			"scarecrow": a.equip("w_club", "grip_r", WEAPON_UP.mace, 1.3)
+			"taxman", "caller", "gechho": a.equip("w_staff", "grip_r", WEAPON_UP.staff, 1.25 if e.boss else 1.0)
+			"overseer": a.equip("w_axe", "grip_r", WEAPON_UP.axe, 1.7)
+			"raghu":
+				a.equip("w_sword", "grip_r", WEAPON_UP.sword, 1.35); a.equip("w_shield", "grip_l", Vector3(0, 1, 0), 0.85)
+			"zamindar": a.equip("w_scythe", "grip_r", WEAPON_UP.staff, 1.25)
 	var near = world.nearest_player(e.pos)
 	var target = near.pos if near != null else world.local.pos
 	var face: Vector2 = e.dir if e.state in ["windup", "charge", "leap"] and e.dir.length() > 0.1 else target - e.pos
@@ -612,6 +743,9 @@ func sync(world, dt: float, shake: float):
 	camera.look_at(focus)
 	if shake > 0: camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.6
 	lantern.position = focus + Vector3(0.6, 2.4, 1.6)
+	if snow:
+		snow.position = focus + Vector3(0, 6.0, 0)
+		snow.visible = quality > 0
 	for k in pool: pool[k][1] = 0
 	# firelight: every fire flickers, only the closest throw shadows
 	var order = []

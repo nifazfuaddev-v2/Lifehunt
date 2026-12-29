@@ -65,7 +65,7 @@ static func area_for(contract):
 	var strong = D.AREAS["last"].monsters
 	var tough = 1.0 + 0.04 * (contract.night - 1)
 	return {"name": "The Hunt: " + home.name, "level": level_of(contract.night), "floor": home.floor.darkened(0.12), "wall": home.wall.darkened(0.18),
-		"scene": home.get("scene", ""), "monsters": home.monsters, "boss": contract.boss, "rooms": 9, "next": [],
+		"scene": home.get("scene", ""), "look": home_of(contract.boss), "monsters": home.monsters, "boss": contract.boss, "rooms": 9, "next": [],
 		"hp_k": max(1.0, _average(strong, "hp") / _average(home.monsters, "hp")) * tough,
 		"dmg_k": max(1.0, _average(strong, "dmg") / _average(home.monsters, "dmg")),
 		"night": contract.night, "omens": contract.omens}
