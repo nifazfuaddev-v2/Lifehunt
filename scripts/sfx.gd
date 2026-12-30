@@ -1,51 +1,86 @@
 extends Node
-# Sound effects synthesised at start-up, so no audio files are needed.
+# Sound effects, footsteps and the background noise of a place.
+# The sounds are made by tools/sounds.py.
 
-const RATE = 22050
+const VARIATIONS = {"swing": 3, "hit": 4, "hurt": 3, "dodge": 2, "pickup": 1, "drop": 1, "flask": 1, "level": 1, "boss": 2,
+	"die": 4, "die_big": 1, "slam": 3, "cast_phys": 2, "cast_fire": 2, "cast_cold": 2, "cast_light": 2, "cast_chaos": 2, "ui": 1,
+	"step_stone": 4, "step_snow": 4, "step_soft": 4}
+const AMBIENCE = ["wind", "cave", "fire", "water", "night"]
+# these keep their pitch; everything else wavers a little so it never sounds stamped out
+const STEADY = ["level", "drop", "pickup", "ui"]
+const AMB_FULL = -13.0  # decibels at 100%
+
 var streams = {}
 var players = []
 var last = {}
-var muted = false
+var level = 3  # 0 (off) to 4
+var muted:
+	get: return level == 0
+var amb = []
+var amb_live = 0
+var amb_now = ""
+var stride = 0.0
 
 func _ready():
-	# name: [start Hz, end Hz, seconds, noise 0..1, volume]
-	var defs = {"swing": [300, 90, 0.09, 0.8, 0.16], "hit": [190, 70, 0.07, 0.5, 0.22], "hurt": [140, 60, 0.18, 0.3, 0.4],
-		"dodge": [500, 150, 0.14, 0.9, 0.14], "pickup": [700, 1200, 0.09, 0.0, 0.2], "flask": [300, 700, 0.25, 0.1, 0.25],
-		"level": [440, 1320, 0.6, 0.0, 0.3], "boss": [90, 45, 0.9, 0.35, 0.45], "cast_phys": [260, 100, 0.12, 0.6, 0.2],
-		"cast_fire": [180, 60, 0.28, 0.7, 0.24], "cast_cold": [1400, 500, 0.25, 0.3, 0.14], "cast_light": [900, 200, 0.14, 0.6, 0.18],
-		"cast_chaos": [240, 130, 0.25, 0.25, 0.22]}
-	for k in defs:
-		streams[k] = _make(defs[k])
-	for i in 8:
+	for k in VARIATIONS:
+		streams[k] = []
+		for i in VARIATIONS[k]:
+			streams[k].append(load("res://sfx/%s_%d.ogg" % [k, i]))
+	for i in 16:
 		var p = AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
+	for i in 2:
+		var p = AudioStreamPlayer.new()
+		p.volume_db = -60.0
+		add_child(p)
+		amb.append(p)
+	# every button clicks
+	get_tree().node_added.connect(func(n):
+		if n is BaseButton: n.pressed.connect(play.bind("ui")))
 
-func _make(d):
-	var n = int(RATE * d[2])
-	var bytes = PackedByteArray()
-	bytes.resize(n * 2)
-	var phase = 0.0
-	var noise = 0.0
-	for i in n:
-		var k = float(i) / n
-		phase += TAU * lerp(float(d[0]), float(d[1]), k) / RATE
-		noise = lerp(noise, randf_range(-1.0, 1.0), 0.5)
-		var v = (sin(phase) * (1.0 - d[3]) + noise * d[3]) * (1.0 - k) * d[4] * min(1.0, i / 80.0)
-		bytes.encode_s16(i * 2, int(clamp(v, -1.0, 1.0) * 32000))
-	var w = AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.data = bytes
-	return w
+func set_level(n):
+	level = clampi(n, 0, 4)
+
+func _db():
+	return linear_to_db(level / 4.0) if level > 0 else -60.0
 
 func play(name):
-	if muted or not streams.has(name): return
+	if level == 0 or not streams.has(name): return
 	var now = Time.get_ticks_msec()
 	if now - last.get(name, -999) < 60: return
 	last[name] = now
 	for p in players:
 		if not p.playing:
-			p.stream = streams[name]
+			p.stream = streams[name].pick_random()
+			p.pitch_scale = 1.0 if name in STEADY else randf_range(0.93, 1.07)
+			p.volume_db = _db()
 			p.play()
 			return
+
+# called every frame: footsteps while walking, on whatever the ground is
+func walk(dt, moving, sprinting, surface):
+	if not moving:
+		stride = 0.2  # the first step comes soon after setting off
+		return
+	stride -= dt
+	if stride > 0.0: return
+	stride = 0.25 if sprinting else 0.34
+	play("step_" + surface)
+
+func ambience(kind):
+	if kind == amb_now: return
+	amb_now = kind
+	amb_live = 1 - amb_live
+	if not kind in AMBIENCE: return
+	var stream = load("res://sfx/amb_%s.ogg" % kind)
+	stream.loop = true
+	amb[amb_live].stream = stream
+	amb[amb_live].play()
+
+func _process(dt):
+	for i in amb.size():
+		var p = amb[i]
+		var goal = _db() + AMB_FULL if i == amb_live and level > 0 and amb_now != "" else -60.0
+		p.volume_db = move_toward(p.volume_db, goal, dt * 30.0)
+		if i != amb_live and p.playing and p.volume_db <= -59.0: p.stop()

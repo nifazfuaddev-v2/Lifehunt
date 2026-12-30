@@ -108,6 +108,24 @@ const DRESS = {
 static func covers(world) -> bool:
 	return world != null and (world.is_town or LOOKS.has(look_of(world)))
 
+# what the ground sounds like underfoot
+static func surface_of(world) -> String:
+	var look = LOOKS.get(look_of(world), LOOKS.town)
+	if look[0] == "flag": return "stone"
+	if look[0] == "snow" and not (look.size() > 6 and look[6] in ["dunes", "nile"]): return "snow"
+	return "soft"
+
+# the background noise of the place
+const AMBIENCE = {"saltshore": "water", "reedmire": "water", "barrows": "wind", "thornwood": "night", "town": "night"}
+const AMBIENCE_BY_DRESSING = {"wild": "wind", "hall": "fire", "dunes": "wind", "nile": "water", "rot": "water", "necro": "wind",
+	"moor": "wind", "abbey": "night", "candle": "fire", "circle": "night", "ashfort": "fire", "ash": "fire", "shore": "fire"}
+
+static func ambience_of(world) -> String:
+	var id = look_of(world)
+	if AMBIENCE.has(id): return AMBIENCE[id]
+	var look = LOOKS.get(id, LOOKS.town)
+	return AMBIENCE_BY_DRESSING.get(look[6] if look.size() > 6 else "", "cave")
+
 static func look_of(world) -> String:
 	return "town" if world.is_town else world.area.get("look", world.area_id)
 

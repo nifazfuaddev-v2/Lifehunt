@@ -1,4 +1,4 @@
-LIFEHUNT  -  Overhaul, part 4
+LIFEHUNT  -  Overhaul, part 5
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,19 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OVERHAUL, PART 5: MUSIC AND SOUND
+  Music          21 new tracks: a title theme, the camp, two themes for each
+                 act (first and second half), a boss theme for each act, the
+                 final boss, the Hunt, and short victory and death tunes.
+  Sound          New effects with several takes of each, footsteps on stone,
+                 earth and snow, monster death cries, boss slams, button
+                 clicks and a background of wind, water, fire, cave or night.
+  Volume         Music and Sound each have their own level (off to 100%),
+                 on the title screen and the Esc menu.
+  Co-op          Everyone needs this new version to play together.
+  WHAT TO CHECK
+    Tracks you dislike, and any sound that is too loud or gets annoying.
 
 OVERHAUL, PART 4: THE LAST THREE ACTS
   Act 3          The Duat: Egyptian tombs, sand and serpents.
@@ -19,7 +32,6 @@ OVERHAUL, PART 4: THE LAST THREE ACTS
     Whether dark enemies are easy to see in Act 5.
     Anything that looks too big or too small, or floats.
     FPS and loading time in each act.
-  Still to come: music and sound.
 
 OVERHAUL, PART 3: THE FROZEN NORTH
   New Act 2      All 8 areas rebuilt in 3D: frozen fjord, longhall, barrow,
@@ -72,7 +84,7 @@ NEW IN STAGE 7
   Moonsilver     Earned from quarries, half as much again if you finish before
                  moonset (5 minutes). The smith uses it to temper gear from +6
                  to +10. Relics made later are as strong as your deepest night.
-  Music          Eight themes. Change the volume on the title screen or Esc menu.
+  Music          Change the volume on the title screen or Esc menu.
   Also           Boss name cards, fades between areas, an ending screen.
   Test hunters have the Hunt open from the start.
 
@@ -147,8 +159,11 @@ EDIT THE GAME
   Balance numbers are in scripts/balance.gd; recipes are in scripts/craft.gd.
   Install Godot 4.4 (godotengine.org), Import the project folder, press F5.
   Content is in scripts/data.gd; the Hunt is in scripts/hunt.gd.
-  Music is written by tools/music.py (needs Python, numpy and ffmpeg). Networking is in scripts/net.gd (swap the
-  connection there to add a relay server).
+  Music is written by tools/music.py (needs Python, numpy, mido, fluidsynth,
+  ffmpeg and the FluidR3_GM soundfont). Sound effects are made by
+  tools/sounds.py (Python, numpy, scipy, ffmpeg).
+  Networking is in scripts/net.gd (swap the connection there to add a relay
+  server).
 
 SAVES
   %APPDATA%\Godot\app_userdata\Lifehunt
@@ -156,6 +171,7 @@ SAVES
   essence for their level.
 
 CREDITS
+  Music   Played with the FluidR3 GM soundfont by Frank Wen, MIT License.
   Icons   game-icons.net, licensed CC BY 3.0
           (https://creativecommons.org/licenses/by/3.0/), recoloured.
           Artists: darkzaitzev, delapouite, guard13007, lorc, lucasms, sbed, skoll, willdabeast, zeromancer.

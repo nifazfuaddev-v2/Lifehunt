@@ -16,11 +16,12 @@ const View = preload("res://scripts/view.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Menus = preload("res://scripts/menus.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const View3D = preload("res://scripts/view3d.gd")
 const Music = preload("res://scripts/music.gd")
 const Settings = preload("res://scripts/settings.gd")
 const H = preload("res://scripts/hunt.gd")
 
-const VERSION = 8  # both sides must match
+const VERSION = 9  # both sides must match
 
 var hero = null
 var world = null
@@ -228,7 +229,7 @@ func gain(kind, value):
 			if C.TROPHIES.has(value[0]): hud.add_message("Trophy: %s  (take it to the smith)" % C.TROPHIES[value[0]], Color(1, 0.75, 0.4))
 		"item":
 			hero.bag.append(value)
-			sfx.play("pickup")
+			sfx.play("drop" if value.rarity == 3 else "pickup")
 		"xp":
 			if hero.gain_xp(value) > 0:
 				var p = world.local
@@ -272,6 +273,7 @@ func record_kill(id):
 
 func _on_boss_killed(id):
 	var n = world.contract.get("night", 0)
+	music.sting("victory")
 	if id == "hunt": record_hunt(n)
 	else: record_kill(id)
 	_tell_guests({"t": "kill", "area": id, "night": n})
@@ -431,6 +433,7 @@ func _client_message(msg):
 			if world != null: gain(msg.kind, msg.value)
 		"msg": hud.add_message(msg.text, msg.color)
 		"kill":
+			music.sting("victory")
 			if msg.area == "hunt": record_hunt(int(msg.night))
 			else: record_kill(msg.area)
 		"restock": restock()
@@ -567,6 +570,7 @@ func _held_buttons():
 
 func _process(dt):
 	music.follow(world)
+	_soundscape(dt)
 	if world == null: return
 	# a solo game pauses while a menu is open; a shared one keeps running
 	if menus.visible and not net.active(): return
@@ -576,6 +580,16 @@ func _process(dt):
 	if autosave > 20.0:
 		autosave = 0.0
 		_save()
+
+# footsteps and the background noise of wherever you are
+func _soundscape(dt):
+	if world == null:
+		sfx.ambience("")
+		return
+	var p = world.local
+	var walking = p.moving and not p.down and p.dodge_t <= 0.0 and not (menus.visible and not net.active())
+	sfx.walk(dt, walking, p.sprinting, View3D.surface_of(world))
+	sfx.ambience(View3D.ambience_of(world))
 
 func step(dt, move, held, aim, sprint = false):
 	var me = world.local

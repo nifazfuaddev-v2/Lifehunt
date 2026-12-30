@@ -367,8 +367,9 @@ func _settings_tiles(parent, again):
 		Settings.save_from(game)
 		again.call(), 52, 80)
 	m.dim = level == 0
-	var s = _tile(parent, "m_sound", "Sound " + ("off" if game.sfx.muted else "on"), func():
-		game.sfx.muted = not game.sfx.muted
+	var fx = game.sfx.level
+	var s = _tile(parent, "m_sound", "Sound " + ("off" if fx == 0 else "%d%%" % (fx * 25)), func():
+		game.sfx.set_level((game.sfx.level + 1) % 5)
 		Settings.save_from(game)
 		again.call(), 52, 80)
 	s.dim = game.sfx.muted

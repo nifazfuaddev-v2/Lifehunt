@@ -516,7 +516,8 @@ func stage7(shots = false):
 	# music follows the place
 	g.enter("town"); assert(g.music.pick(g.world) == "village")
 	g.enter("steps"); assert(g.music.pick(g.world) == "act3")
-	g.world.boss.state = "chase"; assert(g.music.pick(g.world) == "boss")
+	g.enter("throne"); assert(g.music.pick(g.world) == "act3b")
+	g.world.boss.state = "chase"; assert(g.music.pick(g.world) == "boss3")
 	for t in g.music.TRACKS: assert(load("res://music/%s.ogg" % t) != null, "track " + t)
 	g.music.follow(g.world)
 	g.menus.open_pause()

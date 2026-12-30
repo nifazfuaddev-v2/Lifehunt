@@ -661,6 +661,7 @@ func _on_death(e):
 func _kill(e):
 	enemies.erase(e)
 	_on_death(e)
+	emit_sound("die_big" if e.boss or e.beast else "die")
 	add_fx({"kind": "burst", "pos": e.pos, "color": e.color, "t": 0.4, "max": 0.4, "seed": randi()})
 	var lv = area.level
 	for p in players.values():
@@ -1348,6 +1349,7 @@ func _update_zones(dt):
 		if z.has("blast"):
 			add_fx({"kind": "boom", "pos": z.pos, "radius": z.radius, "color": color, "t": 0.3, "max": 0.3})
 			if z.hostile:
+				if z.radius >= 1.6: emit_sound("slam")
 				_hurt_around(z.pos, z.radius + 0.2, z.dmg, z.el)
 			else:
 				for e in enemies.duplicate():
