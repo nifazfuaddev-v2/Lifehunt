@@ -20,11 +20,13 @@ const View3D = preload("res://scripts/view3d.gd")
 const Music = preload("res://scripts/music.gd")
 const Settings = preload("res://scripts/settings.gd")
 const H = preload("res://scripts/hunt.gd")
+const Hubs = preload("res://scripts/hubs.gd")
 
-const VERSION = 11  # both sides must match
+const VERSION = 12  # both sides must match
 
 var hero = null
 var world = null
+var buyback = []  # what was sold this session, newest first
 var parked = null  # area left behind through a town portal
 var stock = []
 var view
@@ -94,6 +96,7 @@ func new_character(cls, name, slot, test_hunter = 0):
 	offers = []
 	night = 0
 	restock()
+	buyback = []
 	if test_hunter:
 		enter("town")
 		hud.add_message("Test hunter ready: press H for Hearts, P for your tree, U to Awaken", Color(1, 0.9, 0.6))
@@ -109,10 +112,47 @@ func load_hero(slot):
 	offers = []
 	night = 0
 	restock()
+	buyback = []
 	return true
 
 func continue_slot(slot):
-	if load_hero(slot): enter("town")
+	if load_hero(slot): enter(home_hub())
+
+# ---------- hubs ----------
+func hub_open(i) -> bool:
+	return i == 0 or D.ACTS[i].areas[0] in hero.unlocked
+
+# the hub last visited, or for an older character the furthest one reached
+func home_hub() -> String:
+	var at = Hubs.IDS.find(hero.hub)
+	if at >= 0 and hub_open(at): return hero.hub
+	for i in range(Hubs.IDS.size() - 1, -1, -1):
+		if hub_open(i): return Hubs.IDS[i]
+	return "town"
+
+# the hub that serves an area
+func hub_for(id) -> String:
+	if id in Hubs.IDS: return id
+	for i in D.ACTS.size():
+		if id in D.ACTS[i].areas: return Hubs.IDS[i]
+	return home_hub()
+
+# ---------- trading ----------
+func sell(i):
+	var it = hero.bag[i]
+	hero.gold += Hero.sell_price(it)
+	hero.bag.remove_at(i)
+	buyback.push_front(it)
+	if buyback.size() > 12: buyback.pop_back()
+	gear_changed()
+
+func buy_back(k):
+	var it = buyback[k]
+	if hero.gold < Hero.sell_price(it) or hero.bag.size() >= Hero.BAG_SIZE: return
+	hero.gold -= Hero.sell_price(it)
+	hero.bag.append(it)
+	buyback.remove_at(k)
+	gear_changed()
 
 # the quarries offered for a night; they change after each kill
 func hunt_offers(want = 0):
@@ -169,6 +209,7 @@ func _move_party(w):
 		p.seq += 1
 		i += 1
 	w.local = w.players[1]
+	if w.is_town: hero.hub = w.area_id
 	for peer in guests:
 		net.send(peer, Sync.area_message(w, peer))
 
@@ -187,8 +228,9 @@ func to_town():
 	if is_client():
 		hud.add_message("Only the host can open a town portal", Color(0.8, 0.8, 0.8))
 		return
+	var hub = hub_for(world.area_id)
 	parked = world
-	enter("town")
+	enter(hub)
 	restock()
 	_tell_guests({"t": "restock"})
 	_save()
@@ -303,8 +345,9 @@ func respawn():
 	if is_client(): return
 	_penalty()
 	_tell_guests({"t": "penalty"})
+	var hub = hub_for(world.area_id)
 	parked = null
-	enter("town")
+	enter(hub)
 	_save()
 
 func to_title(note = ""):
@@ -473,11 +516,11 @@ func interaction():
 	if world == null: return ""
 	var p = world.local
 	if world.is_town:
-		if p.pos.distance_to(Vector2(7, 7)) < 2.0: return "vendor"
-		if p.pos.distance_to(Vector2(13, 7)) < 2.0: return "waypoint"
-		if p.pos.distance_to(Vector2(6, 12)) < 1.8: return "smith"
-		if p.pos.distance_to(Vector2(14, 12)) < 1.8: return "drum"
-		if (parked != null or (is_client() and world.portal != null)) and p.pos.distance_to(Vector2(10, 14)) < 2.0: return "return"
+		var n = world.npc_near(p)
+		if n != null: return n.role if n.role != "" else "talk"
+		if p.pos.distance_to(Hubs.WAYPOINT) < 2.0: return "waypoint"
+		if p.pos.distance_to(Hubs.DRUM) < 2.0: return "drum"
+		if (parked != null or (is_client() and world.portal != null)) and p.pos.distance_to(Hubs.PORTAL) < 2.0: return "return"
 	elif world.portal != null and p.pos.distance_to(world.portal) < 2.0:
 		return "portal"
 	if world.item_near(p) != null: return "item"
@@ -494,30 +537,32 @@ func prompt():
 	if what == "drum" and not hero.hunt_open(): return "The Hunt Drum is silent until the First Hunter falls (end of Act 5)"
 	if is_client() and what in ["waypoint", "return", "portal", "drum"]: return "Only the host chooses where the party goes"
 	match what:
-		"vendor": return "F  -  Trade"
-		"smith": return "F  -  Craft"
+		"vendor": return "F  -  Trade with " + world.npc_near(p).name
+		"smith": return "F  -  Craft with " + world.npc_near(p).name
+		"talk": return "F  -  Talk to " + world.npc_near(p).name
 		"drum": return "F  -  Beat the Hunt Drum"
 		"waypoint": return "F  -  Travel"
 		"return": return "F  -  Return to " + parked.area.name
-		"portal": return "F  -  Go to the village  " + ("(the drum has new quarries)" if world.area_id == "hunt" else "(the waypoint has the next area)")
+		"portal": return "F  -  Go to " + Hubs.NAMES[Hubs.act(home_hub() if world.area_id == "hunt" else hub_for(world.area_id))] + "  " + ("(the drum has new quarries)" if world.area_id == "hunt" else "(the waypoint has the next area)")
 		"item": return "F  -  Pick up"
 		"chest": return "F  -  Open the " + ("ancient chest" if world.chest_near(p).kind == "rare_chest" else "chest")
 		"point": return "F  -  " + ("Waypoint" if world.props[world.point_near(p)].kind == "waypoint" else "Checkpoint") + ": travel"
 	if world.is_town and parked != null:
-		return "Your return portal is at the south end of the village"
+		return "Your return portal is at the south end of the camp"
 	return ""
 
 func interact():
 	var what = interaction()
 	if what == "vendor": menus.open_vendor()
 	elif what == "smith": menus.open_smith()
+	elif what == "talk": menus.open_talk(world.npc_near(world.local))
 	elif what == "point": menus.open_map()
 	elif what == "chest":
 		if is_client(): net.send(1, {"t": "open"})
 		else: world.open_chest(world.local)
 	elif what == "item":
 		if world.local.hero.bag.size() >= Hero.BAG_SIZE:
-			hud.add_message("Your bag is full. Sell something in the village.", Color(1, 0.5, 0.4))
+			hud.add_message("Your bag is full. Sell something in a hub.", Color(1, 0.5, 0.4))
 		elif is_client(): net.send(1, {"t": "pickup"})
 		else: world.pick_up(world.local)
 	elif is_client(): return
@@ -527,8 +572,9 @@ func interact():
 	elif what == "return": return_through_portal()
 	elif what == "portal":
 		var hunted = world.area_id == "hunt"
+		var hub = home_hub() if hunted else hub_for(world.area_id)
 		parked = null
-		enter("town")
+		enter(hub)
 		restock()
 		_tell_guests({"t": "restock"})
 		_save()
@@ -642,7 +688,7 @@ func step(dt, move, held, aim, sprint = false):
 		for slot in 5:
 			if p.held & (1 << slot): world.cast(p, slot, p.aim)
 	if world.is_town and parked != null:
-		world.portal = Vector2(10, 14)
+		world.portal = Hubs.PORTAL
 	world.update(dt)
 	if net.active():
 		if send_timer >= 0.05:

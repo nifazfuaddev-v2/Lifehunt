@@ -36,6 +36,10 @@ const WEAPON_UP = {"sword": Vector3(0, 0.45, 0.9), "dagger": Vector3(0, 0.2, 1),
 # dressing: "" stone halls, "wild" snowfields and cliffs, "hall" timber longhall, "cave" rock
 const LOOKS = {
 	"town": ["earth", "8a7864", "a89880", "7484b0", "ff9440", "0c2a30"],
+	"town2": ["snow", "b0bcd0", "9098a8", "7488b8", "ffa040", "1a3c58", "wild"],
+	"town3": ["snow", "b89c6c", "c0a070", "b09070", "ffb040", "106058", "dunes"],
+	"town4": ["earth", "6c7a50", "7c8468", "6a90a0", "ffb850", "1c4438"],
+	"town5": ["flag", "806860", "887068", "907078", "ff6a28", "501000"],
 	"saltshore": ["earth", "77766a", "8a8c88", "6c8cb8", "ff9440", "0e4a48"],
 	"reedmire": ["earth", "5c6a4c", "6f7a62", "6a9a86", "c8e070", "1c4420"],
 	"gallows": ["flag", "8a7a6c", "8a7868", "7a78a0", "ff7a30", "501808"],
@@ -116,7 +120,7 @@ static func surface_of(world) -> String:
 	return "soft"
 
 # the background noise of the place
-const AMBIENCE = {"saltshore": "water", "reedmire": "water", "barrows": "wind", "thornwood": "night", "town": "night"}
+const AMBIENCE = {"saltshore": "water", "reedmire": "water", "barrows": "wind", "thornwood": "night", "town": "night", "town2": "wind", "town3": "water", "town4": "night", "town5": "wind"}
 const AMBIENCE_BY_DRESSING = {"wild": "wind", "hall": "fire", "dunes": "wind", "nile": "water", "rot": "water", "necro": "wind",
 	"moor": "wind", "abbey": "night", "candle": "fire", "circle": "night", "ashfort": "fire", "ash": "fire", "shore": "fire"}
 
@@ -127,7 +131,7 @@ static func ambience_of(world) -> String:
 	return AMBIENCE_BY_DRESSING.get(look[6] if look.size() > 6 else "", "cave")
 
 static func look_of(world) -> String:
-	return "town" if world.is_town else world.area.get("look", world.area_id)
+	return world.area_id if world.is_town else world.area.get("look", world.area_id)
 
 var quality := 2
 var built = null          # the world the scenery belongs to
@@ -433,11 +437,6 @@ void fragment(){
 	var fire = Color(look[4])
 	var free = func(p: Vector2): return not world.solid(p)
 	batch = {}
-	if world.is_town:
-		for r in world.rooms:
-			var a = Vector2(r.position) + Vector2(0.6, 0.6)
-			var b = Vector2(r.end) - Vector2(0.6, 0.6)
-			for q in [a, Vector2(b.x, a.y), Vector2(a.x, b.y), b]: _brazier(at(q), fire)
 	# things standing along the far walls, and litter on the ground
 	for y in range(1, world.H - 1):
 		for x in range(1, world.W - 1):
@@ -498,17 +497,7 @@ void fragment(){
 	_flush_batch()
 	if dr.has("fall"): _weather(dr.fall)
 	if world.is_town:
-		_brazier(at(Vector2(10, 10)), fire)
-		_place("altar", at(Vector2(10, 4.2)), 0.0)
-		_place("column", at(Vector2(8, 3.8)), 0.4)
-		_place("column_b", at(Vector2(12, 3.8)), 1.4)
-		_place("tree", at(Vector2(4.2, 4.4)), 0.3, 1.1)
-		_place("statue", at(Vector2(15.6, 4.4)), -0.3)
-		_place("urns", at(Vector2(6.2, 6.4)), 1.0)
-		_place("chest", at(Vector2(7.9, 6.3)), 0.7)
-		_place("column_c", at(Vector2(13, 6.6), 0.0), 0.0, 1.0)
-		_brazier(at(Vector2(14.9, 12)), Color("ff5030"))
-		_place("rubble", at(Vector2(5.0, 12.6)), 0.0)
+		for f in Hubs.LAYOUTS[world.area_id].fires: _brazier(at(Vector2(f[0], f[1])), fire)
 
 # scenery that repeats is drawn in batches, a patch of ground at a time,
 # so large areas stay quick
@@ -571,10 +560,14 @@ func _stand(i: int, l: Dictionary, world):
 				lamp(at(l.pos, 1.3), Color(1.0, 0.75, 0.3), 1.6, 4.0)
 
 const Terrain = preload("res://scripts/terrain.gd")
+const Hubs = preload("res://scripts/hubs.gd")
+
+static func _theme(world):
+	return Hubs.THEMES.get(world.area_id) if world.is_town else Terrain.THEMES.get(look_of(world))
 
 # the ground: patches of another colour, worn ways, darker by the water
 func _ground(world, look, rng: RandomNumberGenerator):
-	var theme = Terrain.THEMES.get(look_of(world))
+	var theme = _theme(world)
 	var patch = Color(theme[3]) if theme else Color.WHITE
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
@@ -642,7 +635,7 @@ void fragment(){
 
 # water and lava surfaces, and the faces of the banks and drops
 func _water(world, look):
-	var theme = Terrain.THEMES.get(look_of(world))
+	var theme = _theme(world)
 	if theme == null: return
 	var molten = theme[0] in ["lava", "pits"]
 	var wet := SurfaceTool.new()
@@ -1094,13 +1087,13 @@ func sync(world, dt: float, shake: float):
 	for p in world.players.values(): alive[_hero(p, world, dt)] = true
 	for en in world.enemies: alive[_enemy(en, world, dt)] = true
 	if world.is_town:
-		alive[_npc("n_vendor", "merchant", Vector2(7, 7), world, dt, me.pos - Vector2(7, 7))] = true
-		alive[_npc("n_smith", "smith", Vector2(6, 12), world, dt, me.pos - Vector2(6, 12))] = true
-		var w = Vector2(13, 7)  # waypoint stone
+		for n in world.npcs:
+			alive[_npc("n_%s_%s" % [world.area_id, n.id], n.model, n.pos, world, dt, me.pos - n.pos if me.pos.distance_to(n.pos) < 5.0 else Vector2(1, 1))] = true
+		var w = Hubs.WAYPOINT  # waypoint stone
 		mark(w, 1.1 + 0.05 * sin(world.time * 2), Color(0.3, 0.7, 1.0, 0.7), 0.82)
 		orb(at(w, 2.0 + sin(world.time * 2) * 0.12), 0.2, Color(0.2, 0.55, 1.0), 1.6)
 		lamp(at(w, 2.0), Color(0.35, 0.65, 1.0), 2.0, 5.0)
-		mark(Vector2(14, 12), 1.0, Color(0.9, 0.15, 0.1, 0.6), 0.84)
+		mark(Hubs.DRUM, 1.0, Color(0.9, 0.15, 0.1, 0.6), 0.84)
 	for key in actors.keys():
 		if alive.has(key): continue
 		var act = actors[key]

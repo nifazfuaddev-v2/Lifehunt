@@ -1,4 +1,5 @@
 extends Node2D
+const Hubs = preload("res://scripts/hubs.gd")
 # Isometric rendering. Everything is drawn from shapes, so the game needs no art files.
 
 const D = preload("res://scripts/data.gd")
@@ -88,11 +89,6 @@ func _draw():
 	for z in world.zones:
 		if z.has("totem"): things.append([z.pos.x + z.pos.y, "totem", z])
 	for d in world.drops: things.append([d.pos.x + d.pos.y - 0.3, "drop", d])
-	if world.is_town:
-		things.append([14.0, "npc", [Vector2(7, 7), "Vendor", Color(0.8, 0.6, 0.2)]])
-		things.append([20.0, "npc", [Vector2(13, 7), "Waypoint", Color(0.3, 0.7, 1.0)]])
-		things.append([18.0, "npc", [Vector2(6, 12), "Smith", Color(0.55, 0.25, 0.2)]])
-		things.append([26.0, "npc", [Vector2(14, 12), "Hunt Drum", Color(0.6, 0.15, 0.12)]])
 	for l in world.props:
 		if not l.kind in ["waypoint", "checkpoint", "chest", "rare_chest"]: things.append([l.pos.x + l.pos.y, "offering", l])
 	if world.portal != null:
@@ -148,10 +144,14 @@ func _overlay():
 		if d.item.slot == "charm": c = Color(0.5, 1.0, 0.75)
 		if d.pos.distance_to(me.pos) < 9.0: _label(three.project(d.pos, 0.75), d.item.name, c, 13)
 	if world.is_town:
-		_label(three.project(Vector2(7, 7), 2.3), "Vendor", Color(1.0, 0.85, 0.5), 15)
-		_label(three.project(Vector2(6, 12), 2.3), "Smith", Color(1.0, 0.75, 0.55), 15)
-		_label(three.project(Vector2(13, 7), 2.7), "Waypoint", Color(0.55, 0.8, 1.0), 15)
-		_label(three.project(Vector2(14, 12), 2.2), "Hunt Drum", Color(1.0, 0.55, 0.45), 15)
+		for n in world.npcs:
+			var near = n.pos.distance_to(me.pos) < 4.0
+			var tone = Color(1.0, 0.85, 0.5) if n.role != "" else (Color(0.85, 0.95, 0.8) if not n.topics.is_empty() else Color(0.75, 0.72, 0.68))
+			_label(three.project(n.pos, 2.25 if n.model != "npc_child" else 1.75), n.title if n.role != "" else n.name, tone, 15)
+			if near and n.role != "": _label(three.project(n.pos, 2.55), n.name, Color(0.75, 0.72, 0.68), 12)
+			elif near: _label(three.project(n.pos, 2.55 if n.model != "npc_child" else 2.05), n.title, Color(0.75, 0.72, 0.68), 12)
+		_label(three.project(Hubs.WAYPOINT, 2.7), "Waypoint", Color(0.55, 0.8, 1.0), 15)
+		_label(three.project(Hubs.DRUM, 2.2), "Hunt Drum", Color(1.0, 0.55, 0.45), 15)
 	if world.portal != null: _label(three.project(world.portal, 2.4), "Portal", Color(0.8, 0.65, 1.0), 14)
 	for l in world.props:
 		if l.pos.distance_to(me.pos) >= 9.0: continue

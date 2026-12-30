@@ -10,7 +10,7 @@ const MapView = preload("res://scripts/mapview.gd")
 var minimap
 
 const KEYS = ["LMB", "RMB", "Q", "E", "R"]
-const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_map", "Map", "M"], ["m_portal", "Village portal", "T"], ["m_menu", "Menu", "Esc"]]
+const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_map", "Map", "M"], ["m_portal", "Town portal", "T"], ["m_menu", "Menu", "Esc"]]
 
 var game
 var font

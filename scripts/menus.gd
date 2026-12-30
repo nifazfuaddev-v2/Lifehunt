@@ -10,6 +10,7 @@ const C = preload("res://scripts/craft.gd")
 const BAL = preload("res://scripts/balance.gd")
 const H = preload("res://scripts/hunt.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Hubs = preload("res://scripts/hubs.gd")
 const U = preload("res://scripts/ui.gd")
 
 const HERO_TABS = [["inventory", "m_bag", "Bag", "I"], ["hearts", "m_hearts", "Hearts", "H"], ["tree", "m_tree", "Tree", "P"], ["awaken", "m_awaken", "Awaken", "U"]]
@@ -349,7 +350,7 @@ func open_pause():
 			if game.open_to_friends(): open_party(), 62, 88)
 	var keys = _grid(v, 4, 18)
 	for k in [["m_mouse", "Aim / attack", "Mouse"], ["m_sprint", "Sprint", "Shift"], ["m_dodge", "Dodge", "Space"], ["m_potion", "Flasks", "1  2"],
-			["m_map", "Move", "WASD"], ["m_star", "Skills", "RMB Q E R"], ["m_portal", "Village", "T"], ["m_full", "Fullscreen", "F11"]]:
+			["m_map", "Move", "WASD"], ["m_star", "Skills", "RMB Q E R"], ["m_portal", "Hub", "T"], ["m_full", "Fullscreen", "F11"]]:
 		var h = _row(keys, 6)
 		h.alignment = BoxContainer.ALIGNMENT_BEGIN
 		h.add_child(U.picture(U.icon(k[0]), 24, U.GOLD))
@@ -424,7 +425,7 @@ func open_hunt(want = 0):
 
 func open_ending():
 	var v = _start("ending", "The First Hunter Falls", "m_crown", 0.85, false)
-	_text(v, "Before there were kings or villages he hunted these lands, and every monster you met was something he left alive.\nNow the drum in the camp is yours.", U.INK, 17, "body", 520)
+	_text(v, "Before there were kings or villages he hunted these lands, and every monster you met was something he left alive.\nNow the drum in every camp is yours.", U.INK, 17, "body", 520)
 	_text(v, "THE HUNT IS OPEN", Color(0.75, 0.9, 1.0), 24, "title")
 	_button(v, "m_play", "Continue", close, 260)
 
@@ -438,7 +439,7 @@ func open_dead():
 	else:
 		if not game.world.is_town and game.world.contract.is_empty():
 			_button(v, "m_checkpoint", "Rise at the last checkpoint", game.rise_at_checkpoint, 280)
-		_button(v, "m_host", "Return to the village", game.respawn, 280)
+		_button(v, "m_host", "Return to " + Hubs.NAMES[Hubs.act(game.hub_for(game.world.area_id))], game.respawn, 280)
 
 # ---------- the map of this area ----------
 const MapView = preload("res://scripts/mapview.gd")
@@ -552,7 +553,7 @@ func open_tree():
 	view.menus = self
 	v.add_child(view)
 	var town = game.world.is_town
-	var prune = _button(v, "m_prune", "Prune and refund" if town else "Prune in the village", func():
+	var prune = _button(v, "m_prune", "Prune and refund" if town else "Prune in a hub", func():
 		game.hero.prune()
 		game.gear_changed()
 		open_tree(), 230)
@@ -590,7 +591,7 @@ func open_awaken():
 			t.tint = U.GOOD if taken else U.INK
 			t.disabled = locked
 			t.set_card({"title": a.nodes[i][0], "color": U.GOOD if taken else U.GOLD, "lines": [[U.stat_icon(key), a.nodes[i][1]]],
-				"foot": "Locked" if limit == 0 else ("Switch paths in the village" if locked else ("Click to return" if taken else "Click to take"))})
+				"foot": "Locked" if limit == 0 else ("Switch paths in a hub" if locked else ("Click to return" if taken else "Click to take"))})
 
 # ---------- travel ----------
 func open_waypoint(tab = -1):
@@ -609,6 +610,10 @@ func open_waypoint(tab = -1):
 		t.dim = not open
 	var act = D.ACTS[act_tab]
 	_text(v, act.name.split(": ")[1], U.GOLD, 20, "title")
+	var hub = Hubs.IDS[act_tab]
+	var go = _button(v, "m_host", "Hub: " + Hubs.NAMES[act_tab], game.travel.bind(hub), 280)
+	go.disabled = not game.hub_open(act_tab) or game.world.area_id == hub
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var grid = _grid(v, 4, 14)
 	for id in act.areas:
 		var a = D.AREAS[id]
@@ -669,10 +674,12 @@ func open_inventory():
 			h.equip(i)
 			game.gear_changed()
 			open_inventory(), 52)
-		var foot = "Click: wear    Right-click: " + ("sell for %d gold" % (Hero.price(it) / 3) if selling else "discard")
+		var foot = "Click: wear    Right-click: " + ("sell for %d gold" % Hero.sell_price(it) if selling else "discard")
 		t.set_card(_item_card(it, true, foot))
 		t.right_click = func():
-			if selling: h.gold += Hero.price(it) / 3
+			if selling:
+				_sell(i, open_inventory)
+				return
 			h.bag.remove_at(i)
 			game.gear_changed()
 			open_inventory.call_deferred()
@@ -680,16 +687,7 @@ func open_inventory():
 	under.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Gold"))
 	under.add_child(U.chip(U.icon("m_bag"), "%d/%d" % [h.bag.size(), Hero.BAG_SIZE], U.FAINT, "Bag space"))
 	if selling:
-		var sell = _button(under, "m_sell", "Sell junk", func():
-			for i in range(h.bag.size() - 1, -1, -1):
-				var it = h.bag[i]
-				if it.rarity < 2 and it.slot != "charm":
-					h.gold += Hero.price(it) / 3
-					h.bag.remove_at(i)
-			game.gear_changed()
-			open_inventory(), 130)
-		sell.tooltip_text = "Sells all Normal and Magic gear in the bag"
-		sell.disabled = not h.bag.any(func(it): return it.rarity < 2 and it.slot != "charm")
+		_junk_button(under, open_inventory)
 
 	var right = _col(columns, 5)
 	right.custom_minimum_size.x = 190
@@ -706,28 +704,116 @@ func open_inventory():
 		attrs.add_child(U.chip(U.icon(s[0]), str(s[1]), U.GOLD, s[2], 18, 15))
 
 # ---------- trading ----------
-func open_vendor():
-	var v = _start("vendor", "Trader", "m_coins")
+var trade_tab = "buy"
+
+static func _is_junk(it):
+	return it.rarity < 2 and it.slot != "charm"
+
+func _junk_button(parent, again):
+	var h = game.hero
+	var total = 0
+	for it in h.bag:
+		if _is_junk(it): total += Hero.sell_price(it)
+	var b = _button(parent, "m_sell", "Sell junk  +%d" % total if total > 0 else "Sell junk", func():
+		for i in range(h.bag.size() - 1, -1, -1):
+			if _is_junk(h.bag[i]): game.sell(i)
+		again.call(), 190)
+	b.tooltip_text = "Sells all Normal and Magic gear in the bag"
+	b.disabled = total == 0
+
+# sell one item from the bag, asking first about anything good
+func _sell(i, again):
+	var it = game.hero.bag[i]
+	if it.rarity < 2:
+		game.sell(i)
+		again.call_deferred()
+		return
+	var v = _start("confirm", "Sell this?", "m_coins", 0.75)
+	_text(v, it.name, Hero.RARITY_COLORS[it.rarity], 22, "title")
+	_text(v, "%s, level %d" % [Hero.RARITY_NAMES[it.rarity], it.ilvl], U.FAINT, 15)
+	var row = _row(v, 16)
+	_button(row, "m_sell", "Sell  +%d" % Hero.sell_price(it), func():
+		game.sell(game.hero.bag.find(it))
+		again.call(), 180)
+	_button(row, "m_close", "Keep it", func(): again.call(), 160)
+
+func _priced(grid, it, cost, affordable, foot, action):
+	var col = _col(grid, 2)
+	var t = _item_tile(col, it, action, 76)
+	t.set_card(_item_card(it, true, foot))
+	var price = U.chip(U.icon("m_coins"), str(cost), U.GOLD if affordable else U.BAD, "", 16, 15)
+	price.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_child(price)
+	return t
+
+func open_vendor(tab = ""):
+	if tab != "": trade_tab = tab
+	var who = "Trader"
+	var person = null
+	for n in game.world.npcs:
+		if n.role == "vendor":
+			person = n
+			who = n.name
+	var v = _start("vendor", who, "m_coins")
 	var h = game.hero
 	var top = _row(v, 24)
 	top.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Your gold", 26, 22))
-	var grid = _grid(v, 4, 12)
-	for i in game.stock.size():
-		var it = game.stock[i]
-		var cost = Hero.price(it)
-		var col = _col(grid, 2)
-		var t = _item_tile(col, it, func():
-			if h.gold >= cost and h.bag.size() < Hero.BAG_SIZE:
-				h.gold -= cost
-				h.bag.append(it)
-				game.stock.remove_at(i)
-				open_vendor(), 76)
-		t.disabled = h.gold < cost
-		t.set_card(_item_card(it, true, "Click to buy" if h.gold >= cost else "Not enough gold"))
-		var price = U.chip(U.icon("m_coins"), str(cost), U.GOLD if h.gold >= cost else U.BAD, "", 16, 15)
-		price.alignment = BoxContainer.ALIGNMENT_CENTER
-		col.add_child(price)
-	_button(v, "m_bag", "Sell from bag", open_inventory, 200)
+	top.add_child(U.chip(U.icon("m_bag"), "%d/%d" % [h.bag.size(), Hero.BAG_SIZE], U.FAINT, "Bag space"))
+	var tabs = _row(v, 8)
+	for t in [["buy", "m_coins", "Buy"], ["sell", "m_sell", "Sell"], ["back", "m_buyback", "Buy back"]]:
+		var tile = _tile(tabs, t[1], t[2], open_vendor.bind(t[0]), 44, 90)
+		tile.selected = trade_tab == t[0]
+	var grid = _grid(v, 8 if trade_tab == "sell" else 4, 12)
+	grid.custom_minimum_size = Vector2(0, 200)
+	if trade_tab == "buy":
+		for i in game.stock.size():
+			var it = game.stock[i]
+			var cost = Hero.price(it)
+			var t = _priced(grid, it, cost, h.gold >= cost, "Click to buy" if h.gold >= cost else "Not enough gold", func():
+				if h.gold >= cost and h.bag.size() < Hero.BAG_SIZE:
+					h.gold -= cost
+					h.bag.append(it)
+					game.stock.remove_at(i)
+					game.gear_changed()
+					open_vendor())
+			t.disabled = h.gold < cost
+	elif trade_tab == "sell":
+		for i in h.bag.size():
+			var it = h.bag[i]
+			_priced(grid, it, Hero.sell_price(it), true, "Click to sell", func(): _sell(i, open_vendor))
+		if h.bag.is_empty(): _text(v, "Your bag is empty", U.FAINT)
+		_junk_button(_row(v), open_vendor)
+	else:
+		for k in game.buyback.size():
+			var it = game.buyback[k]
+			var cost = Hero.sell_price(it)
+			var t = _priced(grid, it, cost, h.gold >= cost, "Click to buy it back" if h.gold >= cost else "Not enough gold", func():
+				game.buy_back(k)
+				open_vendor())
+			t.disabled = h.gold < cost
+		if game.buyback.is_empty(): _text(v, "Nothing sold yet", U.FAINT)
+	if person != null: _button(v, "m_talk", "Talk", open_talk.bind(person), 160).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+# ---------- talking ----------
+func open_talk(person, said = ""):
+	if person == null: return
+	var v = _start("talk", person.name, person.icon, 0.35)
+	var won = Hubs.LAST_AREA[Hubs.act(game.world.area_id)] in game.hero.killed
+	_text(v, person.title, U.FAINT, 15)
+	var words = said if said != "" else (person.greet_won if won else person.greet)
+	var line = _text(v, words, U.INK, 19, "body", 520)
+	line.custom_minimum_size.y = 84
+	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var topics = person.topics.duplicate()
+	if won and not person.won.is_empty(): topics.append(person.won)
+	var list = _grid(v, 2, 8)
+	for t in topics:
+		var b = _button(list, "m_talk", t[0], open_talk.bind(person, t[1]), 250)
+		b.disabled = said == t[1]
+	var row = _row(v, 16)
+	if person.role == "vendor": _button(row, "m_coins", "Trade", open_vendor.bind("buy"), 160)
+	elif person.role == "smith": _button(row, "m_anvil", "Craft", open_smith, 160)
+	_button(row, "m_exit", "Goodbye", close, 160)
 
 # ---------- the smith ----------
 func _cost_row(parent, cost, gold):
@@ -753,7 +839,11 @@ func _cost_lines(cost, gold):
 
 func open_smith(tab = ""):
 	if tab != "": smith_tab = tab
-	var v = _start("smith", "Smith", "m_anvil")
+	var smith = null
+	for n in game.world.npcs:
+		if n.role == "smith": smith = n
+	var v = _start("smith", smith.name if smith != null else "Smith", "m_anvil")
+	if smith != null: _button(v, "m_talk", "Talk", open_talk.bind(smith), 160).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var h = game.hero
 	var have = _row(v, 18)
 	have.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Gold"))

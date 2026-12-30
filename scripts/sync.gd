@@ -42,7 +42,8 @@ static func snapshot(w, peer, fx, texts, sounds):
 static func make_mirror(msg, hero):
 	var w = World.new()
 	w.area_id = msg.id
-	w.is_town = msg.id == "town"
+	w.is_town = msg.id in load("res://scripts/hubs.gd").IDS
+	w.npcs = load("res://scripts/hubs.gd").people(msg.id)
 	w.contract = msg.get("contract", {})
 	w.area = H.area_for(w.contract) if msg.id == "hunt" else D.AREAS[msg.id] if D.AREAS.has(msg.id) else {"name": "Ferry Camp", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
 	w.W = msg.W; w.H = msg.H; w.grid = msg.grid; w.rooms = msg.rooms; w.props = msg.props; w.sites = msg.get("sites", [])

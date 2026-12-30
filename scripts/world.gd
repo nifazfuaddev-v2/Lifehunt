@@ -11,6 +11,7 @@ const BAL = preload("res://scripts/balance.gd")
 const C = preload("res://scripts/craft.gd")
 const Hunt = preload("res://scripts/hunt.gd")
 const Terrain = preload("res://scripts/terrain.gd")
+const Hubs = preload("res://scripts/hubs.gd")
 
 signal message(text, color)
 signal sound(name)
@@ -60,6 +61,7 @@ var decor = []         # terrain pieces: [model, x, y, turn, size]
 var decks = []         # bridge boards
 var camps = []
 var landmark = null    # where the area's great sight stands
+var npcs = []          # the people of a hub
 var far_sites = []     # dead ends off the main way: where the best things hide
 var last_point = -1    # prop index of the checkpoint the party last used
 var seen = PackedByteArray()  # map explored on this computer
@@ -69,21 +71,18 @@ var _last_reveal = Vector2i(-99, -99)
 
 func setup(id):
 	area_id = id
-	is_town = id == "town"
+	is_town = id in Hubs.IDS
 	if is_town:
-		area = {"name": "Ferry Camp", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
-		W = 20; H = 20
-		grid.resize(W * H)
-		grid.fill(0)
-		_carve(Rect2i(3, 3, 14, 14))
-		rooms = [Rect2i(3, 3, 14, 14)]
+		area = {"name": Hubs.NAMES[Hubs.act(id)], "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
+		Hubs.build(self, id)
+		npcs = Hubs.people(id)
 	else:
 		area = Hunt.area_for(contract) if id == "hunt" else D.AREAS[id]
 		_generate()
 		_populate()
 
 func spawn_point():
-	if is_town: return Vector2(10, 12)
+	if is_town: return Hubs.SPAWN
 	return Vector2(rooms[0].get_center()) + Vector2(0.5, 0.5)
 
 func add_player(peer, hero):
@@ -273,6 +272,17 @@ func solid(p):
 	return grid[y * W + x] != 1
 
 # rock stops sight and arrows; water, drops and things standing about do not
+# the townsperson standing within reach
+func npc_near(p):
+	var best = null
+	var d = 2.0
+	for n in npcs:
+		var here = p.pos.distance_to(n.pos)
+		if here < d:
+			d = here
+			best = n
+	return best
+
 func opaque(p):
 	var x = int(floor(p.x)); var y = int(floor(p.y))
 	if x < 0 or y < 0 or x >= W or y >= H: return true
@@ -1096,13 +1106,13 @@ func _stamina(p, dt, wants):
 		p.stamina = min(1.0, p.stamina + dt / BAL.SPRINT_REFILL)
 		if p.stamina >= 0.25: p.winded = false
 
-const NPCS = [Vector2(7, 7), Vector2(13, 7), Vector2(6, 12), Vector2(14, 12)]
-
 # bodies are solid: nobody walks through villagers, monsters or bosses.
 # A dodge roll slips past ordinary monsters so you cannot be boxed in.
 func _bump(p):
 	if is_town:
-		for at in NPCS: _keep_out(p, at, 0.75)
+		for n in npcs: _keep_out(p, n.pos, 0.7)
+		_keep_out(p, Hubs.WAYPOINT, 0.75)
+		_keep_out(p, Hubs.DRUM, 0.75)
 	for e in enemies:
 		if e.state == "leap" or (p.dodge_t > 0.0 and not (e.boss or e.beast)): continue
 		_keep_out(p, e.pos, body_gap(e))

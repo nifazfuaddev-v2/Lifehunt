@@ -202,6 +202,7 @@ func client():
 	var fitted = false
 	while g.world != null and t < 130.0:
 		seen[g.world.area_id] = true
+		if g.world.area_id == "town" and g.world.npcs.size() == 8 and g.world.decor.size() > 8: seen["people"] = true
 		var me = g.world.local
 		if not fitted and "saltshore" in g.hero.killed: pass
 		if not fitted and t > 1.0:
@@ -234,6 +235,7 @@ func client():
 	h.load_slot(1)
 	check(max_players == 2, "sees both players")
 	check(seen.has("saltshore") and seen.has("reedmire") and seen.has("town"), "followed the host " + str(seen.keys()))
+	check(seen.has("people"), "sees the people and scenery of the hub")
 	check(max_shots > 6, "sees boss projectiles")
 	check(was_down and recovered, "was downed and revived")
 	check(h.bag.size() > bag0, "loot saved in own file")

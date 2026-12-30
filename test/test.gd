@@ -234,7 +234,7 @@ func stage4():
 	assert(h.parts.get("gorm", 0) == 1, "trophy")
 	g.to_town()
 	var town_me = g.world.local
-	town_me.pos = Vector2(6, 12)
+	town_me.pos = Vector2(11.5, 22.5)
 	assert(g.interaction() == "smith")
 	for k in C.PARTS: h.parts[k] = 200
 	h.gold = 100000; h.bag = []
@@ -455,7 +455,7 @@ func stage7(shots = false):
 	g.new_character("arcanist", "Test", 0, 50)
 	var H = load("res://scripts/hunt.gd")
 	g.enter("town")
-	g.world.local.pos = Vector2(14, 12.8)
+	g.world.local.pos = Vector2(21, 20.5)
 	assert(g.interaction() == "drum", "drum")
 	g.menus.open_hunt()
 	assert(g.offers.size() == 3 and g.night == 1)
@@ -533,16 +533,16 @@ func overhaul1():
 	var w = g.world
 	var me = w.local
 	# villagers are solid
-	me.pos = Vector2(5, 7)
+	me.pos = Vector2(8, 19.5)
 	for i in 80: w.move_player(me, 0.033, Vector2(1, 0))
-	assert(me.pos.x < 6.5, "npc blocks")
+	assert(me.pos.x < 10.0, "npc blocks")
 	# sprint is faster, runs dry, and refills
-	me.pos = Vector2(4, 10); me.stamina = 1.0
+	me.pos = Vector2(12, 18); me.stamina = 1.0
 	w.move_player(me, 0.2, Vector2(1, 0))
-	var walk = me.pos.x - 4.0
-	me.pos = Vector2(4, 10)
+	var walk = me.pos.x - 12.0
+	me.pos = Vector2(12, 18)
 	w.move_player(me, 0.2, Vector2(1, 0), true)
-	assert(me.pos.x - 4.0 > walk * 1.4, "sprint")
+	assert(me.pos.x - 12.0 > walk * 1.4, "sprint")
 	for i in 200: w.move_player(me, 0.033, Vector2(0.001, 1) if i < 100 else Vector2(-0.001, -1), true)
 	assert(me.winded or me.stamina < 0.3, "runs dry")
 	for i in 200: w.move_player(me, 0.033, Vector2.ZERO)

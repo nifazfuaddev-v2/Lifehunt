@@ -13,6 +13,7 @@ const BAG_SIZE = 40
 const MAX_LEVEL = 80
 
 var slot_id = 0
+var hub = ""  # the hub last visited
 var cls = "reaver"
 var char_name = "Hero"
 var level = 1
@@ -419,7 +420,10 @@ func skill_unlocked(i):
 	return level >= D.SKILL_UNLOCK[i]
 
 # ---------- saving ----------
-const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills"]
+const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills", "hub"]
+
+static func sell_price(item) -> int:
+	return price(item) / 3
 
 static func path(i):
 	return "user://hero%d.json" % i

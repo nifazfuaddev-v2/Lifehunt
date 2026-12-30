@@ -1,4 +1,4 @@
-LIFEHUNT  -  Open World, stage 2
+LIFEHUNT  -  Open World, stage 3
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,18 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OPEN WORLD, STAGE 3: HUBS, PEOPLE AND TRADE
+  Hubs        Each act has its own camp: Ferry Camp, Rimehold, Lotus Well,
+              Mossgate and The Last Watch. T and boss portals take you to the
+              hub of the act you are in. You can also go from the waypoint
+              (pick an act, then "Hub"). A hub opens when its act does.
+  People      Eight in each hub. Walk up and press F. Some have more to say
+              once you have finished the act.
+  Trade       Three tabs: Buy, Sell (prices shown) and Buy back (the last 12
+              things sold, at the same price, until you close the game).
+              Selling a Rare or Unique asks first.
+  Co-op       Everyone needs this version.
 
 OPEN WORLD, STAGE 2: TERRAIN AND SCENERY
   - Water. Some areas have ponds, some a winding river with plank bridges, and

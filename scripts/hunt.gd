@@ -1,5 +1,5 @@
 extends RefCounted
-# The Hunt: the endgame. Pick a quarry at the drum in the village, find its three
+# The Hunt: the endgame. Pick a quarry at the drum in a hub, find its three
 # tracks before it will show itself, and take its head for Moonsilver.
 
 const D = preload("res://scripts/data.gd")
