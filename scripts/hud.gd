@@ -6,9 +6,11 @@ const B = preload("res://scripts/build.gd")
 const BAL = preload("res://scripts/balance.gd")
 const H = preload("res://scripts/hunt.gd")
 const U = preload("res://scripts/ui.gd")
+const MapView = preload("res://scripts/mapview.gd")
+var minimap
 
 const KEYS = ["LMB", "RMB", "Q", "E", "R"]
-const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_portal", "Village portal", "T"], ["m_menu", "Menu", "Esc"]]
+const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_map", "Map", "M"], ["m_portal", "Village portal", "T"], ["m_menu", "Menu", "Esc"]]
 
 var game
 var font
@@ -47,8 +49,9 @@ func _press(i):
 		1: game.menus.open_hearts()
 		2: game.menus.open_tree()
 		3: game.menus.open_awaken()
-		4: game.to_town()
-		5: game.menus.open_pause()
+		4: game.menus.open_map()
+		5: game.to_town()
+		6: game.menus.open_pause()
 
 func _bar_x(): return size.x / 2 - 5 * 66 / 2.0 - 3
 
@@ -62,7 +65,7 @@ func _layout():
 		t.visible = on
 		t.size = Vector2(36, 36)
 		# beside the skill bar, two rows of three
-		t.position = Vector2(x0 + 5 * 66 + 14 + (i % 3) * 40, size.y - 88 + (i / 3) * 40)
+		t.position = Vector2(x0 + 5 * 66 + 14 + (i % 4) * 40, size.y - 88 + (i / 4) * 40)
 	for i in 5:
 		var t = slots[i]
 		t.visible = on
@@ -105,6 +108,8 @@ func _watch(dt):
 
 func _process(dt):
 	_watch(dt)
+	if minimap:
+		minimap.visible = game.world == minimap.world and not game.menus.visible
 	for l in log_lines: l.t -= dt
 	log_lines = log_lines.filter(func(l): return l.t > 0)
 	_layout()
@@ -149,7 +154,7 @@ func _draw():
 	# skill bar
 	var x0 = _bar_x()
 	var ids = D.CLASSES[h.cls].skills
-	draw_style_box(U.box(Color(0.04, 0.032, 0.032, 0.82), U.GOLD_DIM, 1, 8), Rect2(x0 - 96, sz.y - 92, 5 * 66 + 96 + 134, 86))
+	draw_style_box(U.box(Color(0.04, 0.032, 0.032, 0.82), U.GOLD_DIM, 1, 8), Rect2(x0 - 96, sz.y - 92, 5 * 66 + 96 + 174, 86))
 	for i in 5:
 		var r = Rect2(x0 + i * 66, sz.y - 80, 60, 60)
 		var tex = U.icon("w_" + h.gear.weapon.type)
@@ -283,20 +288,12 @@ func _hunt_line(w, me, sz):
 	var at = sz / 2.0 + dir * 120.0
 	draw_colored_polygon(PackedVector2Array([at + dir * 16, at + dir.orthogonal() * 8, at - dir.orthogonal() * 8]), Color(0.75, 0.9, 1.0, 0.8))
 
+# the corner map: a child control, so it can clip itself to a square
 func _minimap(w, sz):
-	var k = 2.0
-	var o = Vector2(sz.x - w.W * k - 10, 10)
-	draw_rect(Rect2(o, Vector2(w.W, w.H) * k), Color(0, 0, 0, 0.55))
-	for r in w.rooms:
-		draw_rect(Rect2(o + Vector2(r.position) * k, Vector2(r.size) * k), Color(0.55, 0.55, 0.6, 0.6))
-	for i in range(w.rooms.size() - 1):
-		draw_line(o + Vector2(w.rooms[i].get_center()) * k, o + Vector2(w.rooms[i + 1].get_center()) * k, Color(0.55, 0.55, 0.6, 0.6), 3)
-	var br = w.rooms.back()
-	for e in w.enemies:
-		if e.beast: draw_circle(o + e.pos * k, 4, Color(0.95, 0.3, 0.55))
-	for l in w.props:
-		if not l.used: draw_circle(o + l.pos * k, 3, Color(1.0, 0.75, 0.3))
-	if w.boss == null and w.portal == null and not w.contract.is_empty(): pass  # the quarry is still hidden
-	else: draw_circle(o + Vector2(br.get_center()) * k, 5, Color(0.9, 0.2, 0.15) if w.portal == null else Color(0.6, 0.4, 1.0))
-	for p in w.players.values():
-		draw_circle(o + p.pos * k, 3.5, Color.WHITE if p == w.local else Color(0.4, 1.0, 0.5))
+	if minimap == null or minimap.world != w:
+		if minimap: minimap.queue_free()
+		minimap = MapView.new()
+		minimap.setup(w, 1.25)
+		minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(minimap)
+	minimap.position = Vector2(sz.x - minimap.size.x - 10, 10)

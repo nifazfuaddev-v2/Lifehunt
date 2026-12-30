@@ -255,6 +255,7 @@ func mouse_world() -> Vector2:
 func clear():
 	if scenery: scenery.queue_free()
 	snow = null
+	stands = {}
 	scenery = null
 	built = null
 	for a in actors.values(): a.queue_free()
@@ -439,67 +440,69 @@ void fragment(){
 		elif dressing == "" and (c.x + c.y) % 2 == 0: _place("column_c" if (c.x % 4) < 2 else "column_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.45), rng.randf() * TAU, 0.85)
 	var fire = Color(look[4])
 	var free = func(p: Vector2): return not world.solid(p)
-	for ri in world.rooms.size():
-		var r: Rect2i = world.rooms[ri]
-		var a = Vector2(r.position) + Vector2(0.6, 0.6)
-		var b = Vector2(r.end) - Vector2(0.6, 0.6)
-		for q in [a, Vector2(b.x, a.y), Vector2(a.x, b.y), b]:
-			if free.call(q) and (not world.is_town or true): _brazier(at(q), fire)
-		# things standing along the two far walls
-		var x = a.x + 2.0
-		while x < b.x - 1.0:
-			var q = Vector2(x, r.position.y - 0.45)
-			if world.solid(q) and free.call(q + Vector2(0, 1.0)):
+	batch = {}
+	if world.is_town:
+		for r in world.rooms:
+			var a = Vector2(r.position) + Vector2(0.6, 0.6)
+			var b = Vector2(r.end) - Vector2(0.6, 0.6)
+			for q in [a, Vector2(b.x, a.y), Vector2(a.x, b.y), b]: _brazier(at(q), fire)
+	# things standing along the far walls, and litter on the ground
+	for y in range(1, world.H - 1):
+		for x in range(1, world.W - 1):
+			if not _floor(x, y, world): continue
+			var mid = Vector2(x + 0.5, y + 0.5)
+			for side in [[Vector2i(0, -1), 0.0, x], [Vector2i(-1, 0), PI * 0.5, y]]:
+				var d: Vector2i = side[0]
+				if _floor(x + d.x, y + d.y, world) or side[2] % 3 != 0: continue
+				var yaw: float = side[1]
+				var stand = at(mid + Vector2(d) * 0.2)
 				var pick = rng.randf()
-				var stand = at(Vector2(x, r.position.y + 0.3))
-				if dressing != "": _north(dr, rng, stand, 0.0)
-				elif pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_b", stand, rng.randf() * TAU, 0.9)
-				elif pick < 0.42: _place("banner", at(Vector2(x, r.position.y + 0.12)), 0.0)
-				elif pick < 0.52: _place("urns" if rng.randf() < 0.5 else "urns2", stand, rng.randf() * TAU)
-			x += 2.6
-		var y = a.y + 2.0
-		while y < b.y - 1.0:
-			var q = Vector2(r.position.x - 0.45, y)
-			if world.solid(q) and free.call(q + Vector2(1.0, 0)):
-				var pick = rng.randf()
-				var stand = at(Vector2(r.position.x + 0.3, y))
-				if dressing != "": _north(dr, rng, stand, PI * 0.5)
-				elif pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_c", stand, rng.randf() * TAU, 0.9)
-				elif pick < 0.42: _place("banner", at(Vector2(r.position.x + 0.12, y)), PI * 0.5)
-				elif pick < 0.5: _place("statue", stand, PI * 0.35, 0.95)
-				elif pick < 0.56: _place("chest", stand, PI * 0.5)
-			y += 2.6
-		# litter
-		var count = int(r.size.x * r.size.y / 7.0)
-		for i in count:
-			var q = Vector2(rng.randf_range(a.x, b.x), rng.randf_range(a.y, b.y))
-			if not free.call(q): continue
+				if dressing != "": _north(dr, rng, stand, yaw)
+				elif pick < 0.3: _batch("column" if rng.randf() < 0.55 else "column_b", stand, rng.randf() * TAU, 0.9)
+				elif pick < 0.42: _batch("banner", at(mid + Vector2(d) * 0.38), yaw)
+				elif pick < 0.50: _batch("urns" if rng.randf() < 0.5 else "urns2", stand, rng.randf() * TAU)
+				elif pick < 0.55: _batch("statue", stand, yaw * 0.7, 0.95)
+			if rng.randf() > 0.085: continue
+			var q = mid + Vector2(rng.randf_range(-0.35, 0.35), rng.randf_range(-0.35, 0.35))
 			var pick = rng.randf()
-			var yaw = rng.randf() * TAU
+			var turn = rng.randf() * TAU
 			if dressing != "" and pick < 0.75:
-				if pick < (0.75 if dressing in ["wild", "moor"] else 0.3):
-					_place(dr.floor[rng.randi_range(0, dr.floor.size() - 1)], at(q), yaw, rng.randf_range(0.6, 1.0))
-			elif pick < 0.45: _place("slabs" if rng.randf() < 0.5 else "slabs2", at(q), yaw)
-			elif pick < 0.75: _place("tuft", at(q), yaw, rng.randf_range(0.5, 1.0))
-			elif pick < 0.84 and not world.is_town: _place("bones" if rng.randf() < 0.5 else "bones2", at(q), yaw, 0.8)
-			elif pick < 0.92:
-				var edge = Vector2(a.x if rng.randf() < 0.5 else b.x, q.y)
-				_place("rubble" if rng.randf() < 0.5 else "rubble2", at(edge), yaw, 0.75)
-		if not world.is_town and ri == world.rooms.size() - 1:  # the lair
-			var head = at(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 1.2))
-			match look_of(world):
-				"well": _place("well", head, 0.0, 1.25)
-				"court", "grotto":
-					for k in [-1.6, 0.0, 1.6]: _place("hoard", head + Vector3(k, 0, 0.1 * abs(k)), rng.randf() * TAU, 1.3 if k == 0.0 else 1.0)
-				"throne", "sanctum":
-					_place("sarcophagus", head, 0.0, 1.3)
-					for k in [-1.7, 1.7]: _place("jackalstatue", head + Vector3(k, 0, 0.3), 0.0, 1.2)
-				"shrine", "summit":
-					for i in 5: _place("menhir" if i % 2 else "menhir_b", head + Vector3((i - 2) * 1.3, 0, 0.14 * (i - 2) * (i - 2)), (i - 2) * -0.25, 1.2)
-				"chains", "last":
-					for k in [-1.4, 0.0, 1.4]: _place("swords", head + Vector3(k, 0, 0.2), rng.randf() * TAU, 1.4)
-				_: _place("altar", head, 0.0)
-			for i in [-1, 1]: _brazier(at(Vector2(r.position.x + r.size.x * 0.5 + i * 2.6, r.position.y + 1.4)), fire)
+				if pick < (0.75 if dressing in ["wild", "moor"] else 0.45):
+					_batch(dr.floor[rng.randi_range(0, dr.floor.size() - 1)], at(q), turn, rng.randf_range(0.6, 1.0))
+			elif pick < 0.3: _batch("slabs" if rng.randf() < 0.5 else "slabs2", at(q), turn)
+			elif pick < 0.75: _batch("tuft", at(q), turn, rng.randf_range(0.5, 1.0))
+			elif pick < 0.84 and not world.is_town: _batch("bones" if rng.randf() < 0.5 else "bones2", at(q), turn, 0.8)
+			elif pick < 0.92 and not _floor(x - 1, y, world): _batch("rubble" if rng.randf() < 0.5 else "rubble2", at(q), turn, 0.75)
+	# firelight in each region, against its edges
+	if not world.is_town:
+		for site in world.sites:
+			var from = Vector2(site) + Vector2(0.5, 0.5)
+			var first = rng.randi_range(0, 7)
+			var lit = 0
+			for i in 8:
+				var dir = Vector2.from_angle((first + i * 3) * TAU / 8)
+				var d = 2.0
+				while d < 16.0 and free.call(from + dir * d): d += 0.5
+				if d < 16.0 and free.call(from + dir * (d - 0.8)):
+					_brazier(at(from + dir * (d - 0.8)), fire)
+					lit += 1
+					if lit == 3: break
+		var r: Rect2i = world.rooms.back()  # the lair
+		var head = at(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 1.2))
+		match look_of(world):
+			"well": _place("well", head, 0.0, 1.25)
+			"court", "grotto":
+				for k in [-1.6, 0.0, 1.6]: _place("hoard", head + Vector3(k, 0, 0.1 * abs(k)), rng.randf() * TAU, 1.3 if k == 0.0 else 1.0)
+			"throne", "sanctum":
+				_place("sarcophagus", head, 0.0, 1.3)
+				for k in [-1.7, 1.7]: _place("jackalstatue", head + Vector3(k, 0, 0.3), 0.0, 1.2)
+			"shrine", "summit":
+				for i in 5: _place("menhir" if i % 2 else "menhir_b", head + Vector3((i - 2) * 1.3, 0, 0.14 * (i - 2) * (i - 2)), (i - 2) * -0.25, 1.2)
+			"chains", "last":
+				for k in [-1.4, 0.0, 1.4]: _place("swords", head + Vector3(k, 0, 0.2), rng.randf() * TAU, 1.4)
+			_: _place("altar", head, 0.0)
+		for i in [-1, 1]: _brazier(at(Vector2(r.position.x + r.size.x * 0.5 + i * 2.6, r.position.y + 1.4)), fire)
+	_flush_batch()
 	if dr.has("fall"): _weather(dr.fall)
 	if world.is_town:
 		_brazier(at(Vector2(10, 10)), fire)
@@ -514,6 +517,66 @@ void fragment(){
 		_brazier(at(Vector2(14.9, 12)), Color("ff5030"))
 		_place("rubble", at(Vector2(5.0, 12.6)), 0.0)
 
+# scenery that repeats is drawn in batches, a patch of ground at a time,
+# so large areas stay quick
+var batch := {}
+func _batch(n: String, pos: Vector3, yaw := 0.0, s := 1.0):
+	var key = [n, floori(pos.x / 14.0), floori(pos.z / 14.0)]
+	if not batch.has(key): batch[key] = []
+	batch[key].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), pos))
+
+func _flush_batch():
+	for key in batch:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = prop_mesh(key[0])
+		mm.instance_count = batch[key].size()
+		for i in batch[key].size(): mm.set_instance_transform(i, batch[key][i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		scenery.add_child(mmi)
+	batch = {}
+
+# waypoints, checkpoints and chests
+const PROP_MODELS = {"waypoint": ["waypoint", "waypoint"], "checkpoint": ["checkpoint", "checkpoint"],
+	"chest": ["chest_shut", "chest_open"], "rare_chest": ["rare_chest_shut", "rare_chest_open"]}
+var stands := {}  # prop index -> node
+
+func _stand(i: int, l: Dictionary, world):
+	var names = PROP_MODELS[l.kind]
+	var n: String = names[1 if l.used else 0]
+	if not stands.has(i):
+		var mi := MeshInstance3D.new()
+		mi.position = at(l.pos)
+		if l.kind.ends_with("chest"): mi.scale = Vector3.ONE * (1.25 if l.kind == "rare_chest" else 1.0)
+		scenery.add_child(mi)
+		stands[i] = mi
+	var node = stands[i]
+	if node.get_meta("model", "") != n:
+		node.mesh = prop_mesh(n)
+		node.set_meta("model", n)
+	var near = l.pos.distance_to(world.local.pos) < 22.0
+	if not near: return
+	var t = world.time
+	match l.kind:
+		"waypoint":
+			mark(l.pos, 1.3 + 0.05 * sin(t * 2), Color(0.3, 0.7, 1.0, 0.6), 0.85)
+			orb(at(l.pos, 1.9 + sin(t * 2) * 0.12), 0.18, Color(0.2, 0.55, 1.0), 1.8)
+			lamp(at(l.pos, 1.8), Color(0.35, 0.65, 1.0), 2.0, 5.5)
+		"checkpoint":
+			if l.used:
+				orb(at(l.pos, 1.75 + sin(t * 2.5 + i) * 0.07), 0.13, Color(0.3, 0.7, 1.0), 3.0)
+				lamp(at(l.pos, 1.7), Color(0.4, 0.7, 1.0), 1.8, 4.5)
+			else:
+				mark(l.pos, 0.75, Color(0.6, 0.65, 0.75, 0.25), 0.82)
+		"rare_chest":
+			if not l.used:
+				mark(l.pos, 0.95 + 0.06 * sin(t * 3), Color(1.0, 0.75, 0.2, 0.55), 0.8)
+				for k in 3:
+					var a = t * 1.3 + k * TAU / 3
+					orb(at(l.pos, 0.75 + 0.25 * sin(t * 2 + k)) + Vector3(cos(a), 0, sin(a)) * 0.6, 0.035, Color(1.0, 0.85, 0.35), 3.0)
+				lamp(at(l.pos, 1.3), Color(1.0, 0.75, 0.3), 1.6, 4.0)
+
 # something standing along a far wall
 func _north(dr: Dictionary, rng: RandomNumberGenerator, stand: Vector3, yaw: float):
 	var pick = rng.randf()
@@ -522,7 +585,7 @@ func _north(dr: Dictionary, rng: RandomNumberGenerator, stand: Vector3, yaw: flo
 			var n = e[1]
 			if n == "pine" and rng.randf() > 0.6: n = "pine_b"
 			if n == "runestone" and rng.randf() > 0.5: n = "runestone_b"
-			_place(n, stand, yaw + rng.randf_range(-0.2, 0.2) if e[2] else rng.randf() * TAU, e[3] * rng.randf_range(0.9, 1.08))
+			_batch(n, stand, yaw + rng.randf_range(-0.2, 0.2) if e[2] else rng.randf() * TAU, e[3] * rng.randf_range(0.9, 1.08))
 			return
 
 # trees or stones on the high ground beyond the walls, never where they would hide the path
@@ -911,7 +974,11 @@ func sync(world, dt: float, shake: float):
 		orb(at(d.pos, bob), 0.11, c, 2.5, Vector3(1, 1.4, 1), world.time * 2.0)
 		mark(d.pos, 0.38, Color(c, 0.55), 0.7)
 		line(at(d.pos, bob + 0.2), at(d.pos, bob + 1.3), 0.025, Color(c, 0.6))
-	for l in world.props:
+	for i in world.props.size():
+		var l = world.props[i]
+		if PROP_MODELS.has(l.kind):
+			_stand(i, l, world)
+			continue
 		var live = not l.used
 		var c = Color(0.55, 0.8, 1.0) if l.kind == "track" else Color(1.0, 0.7, 0.25)
 		mark(l.pos, 0.7, Color(c, 0.5 if live else 0.15), 0.8)

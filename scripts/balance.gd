@@ -34,7 +34,7 @@ const PERFECT_TIME = 3.0
 const PERFECT_STAGGER = 0.1 # share of the stagger bar
 
 # crafting
-const PART_CHANCE = 0.25    # an ordinary monster drops its part
+const PART_CHANCE = 0.12    # an ordinary monster drops its part
 const TEMPER_STEP = 0.08    # each temper level makes an item 8% stronger
 const TEMPER_MAX = 5
 const TEMPER_MOON_MAX = 10   # Moonsilver takes an item this far
@@ -43,3 +43,9 @@ const TEMPER_PARTS = 4      # parts per level: 4, 8, 12...
 const TEMPER_GOLD = 60
 const IMBUE_PARTS = 8
 const IMBUE_GOLD = 100
+
+# ---------- open areas and loot ----------
+const CROWD_XP = 0.55       # areas hold far more monsters, so each gives less
+const UNIQUE_DROP = 0.0015  # chance any dropped item is unique
+const UNIQUE_BOSS = 0.08    # chance a boss's first item is unique
+const UNIQUE_RARE_CHEST = 0.04

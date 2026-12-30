@@ -40,7 +40,7 @@ static func roll_item(ilvl, rarity_bonus = 0.0, force_slot = "", force_rarity = 
 	if rarity < 0:
 		var r = randf()
 		var b = 1.0 + rarity_bonus
-		if r < 0.02 * b: rarity = 3
+		if r < BAL.UNIQUE_DROP * b: rarity = 3
 		elif r < 0.14 * b: rarity = 2
 		elif r < 0.50 * b: rarity = 1
 		else: rarity = 0

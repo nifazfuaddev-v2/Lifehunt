@@ -1,4 +1,4 @@
-LIFEHUNT  -  Overhaul, part 5
+LIFEHUNT  -  Open World, stage 1
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,27 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OPEN WORLD, STAGE 1: OPEN AREAS
+  Areas         Wide open regions joined by broad paths with loops, about
+                twice the monsters, and rocks and ruins to move around.
+  Waypoint      At the entrance of every area. Press F there to travel to a
+                checkpoint, or use "Other areas".
+  Checkpoints   Walk past one to light it. Press F at a waypoint or lit
+                checkpoint, then click where to go on the map.
+  Falling       You can rise at the last checkpoint (10% gold, and the boss
+                recovers) or return to the village. Not in the Hunt.
+  Map           M, or the map button. Fills in as you explore.
+  Chests        Common chests are scattered about. Ancient chests are guarded,
+                sit in dead ends, and always hold a Rare or better item.
+  Loot          Uniques are much rarer: 8% from a boss (was 40%), 4% from an
+                ancient chest. Ordinary monsters give less each, since there
+                are many more of them.
+  Co-op         Everyone needs this version.
+  WHAT TO CHECK
+    Whether areas feel too big, too empty or too crowded.
+    Levelling speed and how often gear drops.
+    FPS compared with before.
 
 OVERHAUL, PART 5: MUSIC AND SOUND
   Music          21 new tracks: a title theme, the camp, two themes for each

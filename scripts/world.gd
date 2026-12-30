@@ -49,6 +49,17 @@ var contract = {}  # the Hunt: {"boss", "night", "omens"}
 var hunt_time = 0.0
 var storm_wait = 6.0
 const SAFE_RADIUS = 1.6
+const CELL = 28        # size of one region of a map
+const GRID = 4         # regions across and down
+const CHESTS = ["chest", "rare_chest"]
+const REVEAL = 13      # how far a hunter can see on the map
+var sites = []         # region centres, in order of distance from the entrance
+var far_sites = []     # dead ends off the main way: where the best things hide
+var last_point = -1    # prop index of the checkpoint the party last used
+var seen = PackedByteArray()  # map explored on this computer
+var map_image: Image
+var map_rev = 0
+var _last_reveal = Vector2i(-99, -99)
 
 func setup(id):
 	area_id = id
@@ -112,52 +123,130 @@ func _carve(r):
 		for x in range(max(1, r.position.x), min(W - 1, r.end.x)):
 			grid[y * W + x] = 1
 
+# Open country: a handful of wide regions joined by broad ways, with loops,
+# and clumps of rock or ruin to move around.
 func _generate():
-	W = 90; H = 90
+	W = CELL * GRID + 8; H = W
 	grid.resize(W * H)
 	grid.fill(0)
+	var count = area.rooms + 3
+	var start = Vector2i(randi() % GRID, 0 if randf() < 0.5 else GRID - 1)
+	var cells = [start]
+	var parent = [-1]
+	var steps = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while cells.size() < count:
+		# mostly push on from the newest region, sometimes branch from an older one
+		var from = cells.size() - 1 if randf() < 0.6 else randi() % cells.size()
+		var free = []
+		for d in steps:
+			var c = cells[from] + d
+			if c.x >= 0 and c.y >= 0 and c.x < GRID and c.y < GRID and not c in cells: free.append(c)
+		if free.is_empty(): continue
+		cells.append(free[randi() % free.size()])
+		parent.append(from)
+	var links = []
+	for i in range(1, count): links.append([parent[i], i])
+	for i in count:
+		for j in range(i + 1, count):
+			if abs(cells[i].x - cells[j].x) + abs(cells[i].y - cells[j].y) == 1 and not [i, j] in links and randf() < 0.45:
+				links.append([i, j])
+	var centres = []
+	for c in cells:
+		centres.append(Vector2i(4 + c.x * CELL + CELL / 2 + randi_range(-3, 3), 4 + c.y * CELL + CELL / 2 + randi_range(-3, 3)))
+	# distance of every region from the entrance, along the ways
+	var dist = []
+	dist.resize(count)
+	dist.fill(999)
+	dist[0] = 0
+	for pass_ in count:
+		for l in links:
+			dist[l[1]] = mini(dist[l[1]], dist[l[0]] + 1)
+			dist[l[0]] = mini(dist[l[0]], dist[l[1]] + 1)
+	var order = range(count)
+	order.sort_custom(func(a, b): return dist[a] < dist[b] if dist[a] != dist[b] else a < b)
+	var lair = order[count - 1]
+	for i in count:
+		var at = Vector2(centres[i])
+		_blob(at, randf_range(9.0, 11.0))
+		for k in 5:
+			_blob(at + Vector2.from_angle(randf() * TAU) * randf_range(5.0, 9.0), randf_range(4.0, 7.0))
+	for l in links:
+		var a = Vector2(centres[l[0]])
+		var b = Vector2(centres[l[1]])
+		var side = (b - a).normalized().orthogonal()
+		var bend = randf_range(-7.0, 7.0)
+		var width = randf_range(3.2, 5.0)
+		for i in 15:
+			var k = i / 14.0
+			_blob(a.lerp(b, k) + side * sin(k * PI) * bend, width + randf_range(-0.6, 0.8))
+	_blob(Vector2(centres[lair]), 11.0)
+	sites = []
 	rooms = []
-	var tries = 0
-	while rooms.size() < area.rooms and tries < 4000:
-		tries += 1
-		if tries % 600 == 0:  # painted into a corner: start over
-			rooms = []
-			grid.fill(0)
-		var last = rooms.size() == area.rooms - 1
-		var size = Vector2i(17, 17) if last else Vector2i(randi_range(8, 12), randi_range(8, 12))
-		var p
-		if rooms.is_empty():
-			p = Vector2i(randi_range(3, W - 20), randi_range(3, H - 20))
-		else:
-			var prev = rooms.back().get_center()
-			var dir = Vector2.from_angle(randf() * TAU)
-			p = prev + Vector2i(dir * randf_range(14, 19)) - size / 2
-		var r = Rect2i(p, size)
-		if r.position.x < 2 or r.position.y < 2 or r.end.x > W - 2 or r.end.y > H - 2: continue
-		var bad = false
-		for o in rooms:
-			if o.grow(1).intersects(r): bad = true
-		if bad: continue
-		if not rooms.is_empty():
-			_corridor(rooms.back().get_center(), r.get_center())
-		rooms.append(r)
-		_carve(r)
+	far_sites = []
+	for i in order:
+		sites.append(centres[i])
+		rooms.append(Rect2i(centres[i] - Vector2i(7, 7), Vector2i(15, 15)))
+		var ways = links.filter(func(l): return i in l).size()
+		if ways == 1 and i != 0 and i != lair: far_sites.append(sites.size() - 1)
+	if far_sites.is_empty(): far_sites = [sites.size() - 2]
 	_add_cover()
+	_seal()
 
-# pillars to break up the rooms and hide behind (clear of the corridors, which meet at the centre)
+# pockets that cannot be walked to are filled in
+func _seal():
+	var reach = PackedByteArray()
+	reach.resize(W * H)
+	var todo = [sites[0].y * W + sites[0].x]
+	reach[todo[0]] = 1
+	while not todo.is_empty():
+		var c = todo.pop_back()
+		for n in [c - 1, c + 1, c - W, c + W]:
+			if grid[n] == 1 and reach[n] == 0:
+				reach[n] = 1
+				todo.append(n)
+	grid = reach
+
+func _blob(at, radius):
+	var r = int(ceil(radius))
+	for y in range(maxi(3, int(at.y) - r), mini(H - 3, int(at.y) + r + 1)):
+		for x in range(maxi(3, int(at.x) - r), mini(W - 3, int(at.x) + r + 1)):
+			if Vector2(x + 0.5, y + 0.5).distance_to(at) <= radius: grid[y * W + x] = 1
+
+# clumps of rock and ruin. Each keeps clear floor all round, so nothing is ever cut off.
 func _add_cover():
-	for i in range(1, rooms.size() - 1):
-		var r = rooms[i]
-		var mid = r.get_center()
-		var corners = [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
-		corners.shuffle()
-		for c in corners.slice(0, randi_range(1, 3)):
-			var at = mid + Vector2i(c.x * 3, c.y * 3) - Vector2i(1 if c.x > 0 else 0, 1 if c.y > 0 else 0)
-			if not Rect2i(r.position + Vector2i(1, 1), r.size - Vector2i(3, 3)).has_point(at): continue
-			var size = Vector2i(randi_range(1, 2), randi_range(1, 2))
-			for y in size.y:
-				for x in size.x:
-					grid[(at.y + y) * W + at.x + x] = 0
+	var tries = sites.size() * 60
+	var placed = 0
+	while tries > 0 and placed < sites.size() * 7:
+		tries -= 1
+		var at = Vector2i(randi_range(6, W - 7), randi_range(6, H - 7))
+		if grid[at.y * W + at.x] == 0: continue
+		# keep the middle of every region, and the whole lair, clear
+		if sites.any(func(s): return Vector2(at).distance_to(Vector2(s)) < 6.0) or Vector2(at).distance_to(Vector2(sites.back())) < 12.0: continue
+		var radius = randf_range(0.6, 2.4)
+		var room = int(ceil(radius)) + 2
+		var clear = true
+		for y in range(-room, room + 1):
+			for x in range(-room, room + 1):
+				if solid(Vector2(at.x + x + 0.5, at.y + y + 0.5)): clear = false
+		if not clear: continue
+		for y in range(-3, 4):
+			for x in range(-3, 4):
+				if Vector2(x, y).length() + randf_range(-0.5, 0.5) <= radius: grid[(at.y + y) * W + at.x + x] = 0
+		placed += 1
+
+# a free spot somewhere in the open, at least `away` from each of the given points
+func _wild_spot(away: Array, gap: float):
+	for i in 200:
+		var p = Vector2(randf_range(4, W - 4), randf_range(4, H - 4))
+		if solid(p) or not _fits(p, 0.6): continue
+		if away.all(func(q): return p.distance_to(q) >= gap): return p
+	return null
+
+func _near(spot: Vector2, spread: float):
+	for i in 20:
+		var p = spot + Vector2.from_angle(randf() * TAU) * randf_range(0.5, spread)
+		if not solid(p) and _fits(p, 0.45) and sees(spot, p): return p
+	return spot
 
 func _open_spot(r):
 	for i in 40:
@@ -165,12 +254,6 @@ func _open_spot(r):
 		# sample close enough that a one-tile pillar cannot slip between the points
 		if not solid(p) and _fits(p, 0.45): return p
 	return Vector2(r.get_center()) + Vector2(0.5, 0.5)
-
-func _corridor(a, b):
-	var mid = Vector2i(b.x, a.y) if randf() < 0.5 else Vector2i(a.x, b.y)
-	for seg in [[a, mid], [mid, b]]:
-		var r = Rect2i(seg[0], Vector2i.ONE).expand(seg[1])
-		_carve(Rect2i(r.position - Vector2i(1, 1), r.size + Vector2i(2, 2)))
 
 func solid(p):
 	var x = int(floor(p.x)); var y = int(floor(p.y))
@@ -217,7 +300,7 @@ func make_enemy(type, p, rare = false):
 	var e = {"id": next_id, "type": type, "name": m.name, "ai": m.ai, "pos": p, "r": m.r, "hp": hp, "max": hp,
 		"dmg": m.dmg * (1.0 + 0.12 * (area.level - 1)) * BAL.ENEMY_DAMAGE, "speed": m.speed * randf_range(0.9, 1.1), "color": m.color, "el": m.el,
 		"cd": randf_range(0.5, 1.5), "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0, "flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0,
-		"rare": rare, "boss": false, "mods": [], "xp": int((5 + area.level * 3) * m.hp / 22.0 * BAL.XP * _xp_rate()),
+		"rare": rare, "boss": false, "mods": [], "xp": int((5 + area.level * 3) * m.hp / 22.0 * BAL.XP * BAL.CROWD_XP * _xp_rate()),
 		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0, "moves": [], "sig": 2.0, "enraged": false}
 	if rare:
 		var mods = ["Hasty", "Mighty", "Tough", "Frostbound", "Volatile", "Splitting", "Stormbound", "Vampiric"]
@@ -243,18 +326,148 @@ func omen(id):
 	return id in contract.get("omens", [])
 
 func _populate():
+	var types = area.monsters
+	var extra = 2 if omen("pack") else 0
+	var heart = []
 	for i in range(1, rooms.size() - 1):
-		var r = rooms[i]
-		var n = randi_range(4, 7) + (2 if omen("pack") else 0)
-		for j in n:
-			var p = _open_spot(r)
-			var types = area.monsters
-			make_enemy(types[randi() % types.size()], p, (j == 0 and randf() < 0.28) or (omen("pack") and randf() < 0.18))
+		var spot = _open_spot(rooms[i])
+		heart.append(spot)
+		_pack(spot, randi_range(6, 8) + extra, 6.0, types)
+	# roaming packs in the open country between
+	var lair = Vector2(sites.back())
+	var avoid = [Vector2(sites[0]), Vector2(sites[0]), lair] + heart
+	for i in area.rooms:
+		var spot = _wild_spot(avoid, 10.0)
+		if spot == null or spot.distance_to(Vector2(sites[0])) < 15.0: continue
+		avoid.append(spot)
+		_pack(spot, randi_range(3, 5) + extra, 3.5, types)
+	_place_points()
+	_place_chests()
 	if contract.is_empty():
 		_place_events()
 		_spawn_boss()
 	else:
 		_place_tracks()
+
+func _pack(spot, n, spread, types):
+	for j in n:
+		make_enemy(types[randi() % types.size()], _near(spot, spread), (j == 0 and randf() < 0.28) or (omen("pack") and randf() < 0.18))
+
+# the waypoint at the entrance, and checkpoints spread along the way
+func _place_points():
+	var door = spawn_point()
+	props = [{"pos": _near(door + Vector2(-1.5, -0.8), 0.6), "kind": "waypoint", "used": true}]
+	var picks = []
+	var i = 2
+	while i < sites.size() - 2:
+		picks.append(i)
+		i += 2
+	picks.append(sites.size() - 2)  # the last one before the lair
+	var done = []
+	for s in picks:
+		if s in done: continue
+		done.append(s)
+		props.append({"pos": _near(Vector2(sites[s]) + Vector2(0.5, 0.5), 2.5), "kind": "checkpoint", "used": false})
+
+# common chests lie about; rare ones sit in dead ends under guard
+func _place_chests():
+	var taken = [Vector2(sites[0]), Vector2(sites.back())]
+	for i in 7:
+		var p = _wild_spot(taken, 12.0)
+		if p == null: continue
+		taken.append(p)
+		props.append({"pos": p, "kind": "chest", "used": false})
+	var dens = far_sites.duplicate()
+	dens.shuffle()
+	for s in dens.slice(0, 2 if randf() < 0.4 else 1):
+		var p = _near(Vector2(sites[s]) + Vector2(0.5, 0.5), 4.0)
+		props.append({"pos": p, "kind": "rare_chest", "used": false})
+		make_enemy(area.monsters[randi() % area.monsters.size()], _near(p, 3.0), true)
+		for j in 3: make_enemy(area.monsters[randi() % area.monsters.size()], _near(p, 4.0))
+
+# ---------- waypoints, checkpoints, chests ----------
+# index of the waypoint or lit checkpoint the player stands at, or -1
+func point_near(p):
+	for i in props.size():
+		var l = props[i]
+		if l.kind in ["waypoint", "checkpoint"] and l.used and l.pos.distance_to(p.pos) < 3.3: return i
+	return -1
+
+func warp(p, i):
+	if p.down or point_near(p) < 0 or i < 0 or i >= props.size(): return false
+	if not props[i].kind in ["waypoint", "checkpoint"] or not props[i].used: return false
+	_put(p, props[i].pos)
+	last_point = i
+	add_fx({"kind": "ring", "pos": p.pos, "radius": 1.6, "color": Color(0.4, 0.75, 1.0), "t": 0.4, "max": 0.4})
+	emit_sound("dodge")
+	return true
+
+func _put(p, at):
+	var spot = at + Vector2(0.9, 0.9)
+	if solid(spot) or not _fits(spot, 0.3): spot = at
+	p.pos = spot
+	p.seq += 1
+	p.dodge_t = 0.0
+
+# after a fall: everyone stands again at the last checkpoint, and the boss recovers
+func rise():
+	var at = props[last_point].pos if last_point >= 0 else spawn_point()
+	for p in players.values():
+		p.refill()
+		_put(p, at)
+	shots.clear()
+	later.clear()
+	later_strikes.clear()
+	zones = zones.filter(func(z): return not z.hostile)
+	for e in enemies:
+		e.state = "idle"
+		if e.boss:
+			e.hp = e.max
+			e.pos = Vector2(rooms.back().get_center()) + Vector2(0.5, 0.5)
+			e.speed = D.BOSSES[e.type].speed
+			e.enraged = false; e.desperate = false
+			e.stag = 0.0; e.broken = 0.0; e.spin = 0.0
+
+func chest_near(p):
+	for l in props:
+		if l.kind in CHESTS and not l.used and l.pos.distance_to(p.pos) < 1.9: return l
+	return null
+
+# a chest opens once, and holds something for everyone
+func open_chest(p):
+	var l = chest_near(p)
+	if p.down or l == null: return
+	l.used = true
+	var rare = l.kind == "rare_chest"
+	var lv = area.level
+	for q in players.values():
+		_drop({"gold": int(randi_range(5, 10) * (1 + lv * 0.5) * (3 if rare else 1)), "owner": q.id}, l.pos)
+		var count = 3 if rare else 1 + int(randf() < 0.35)
+		for i in count:
+			var rar = -1
+			if rare and i == 0: rar = 3 if randf() < BAL.UNIQUE_RARE_CHEST else 2
+			_drop({"item": Hero.roll_item(lv + (1 if rare else 0), q.hero.st.rarity + (0.6 if rare else 0.0), "", rar), "owner": q.id}, l.pos)
+		if rare:
+			for k in C.PARTS: reward.emit(q.id, "part", [k, 1])
+	add_fx({"kind": "ring", "pos": l.pos, "radius": 1.8 if rare else 1.1, "color": Color(1.0, 0.8, 0.3), "t": 0.5, "max": 0.5})
+	emit_sound("drop" if rare else "pickup")
+
+# remember the ground around this spot, for the map
+func reveal(at: Vector2):
+	var c = Vector2i(at)
+	if map_image == null:
+		seen.resize(W * H)
+		map_image = Image.create(W, H, false, Image.FORMAT_RGBA8)
+	if c == _last_reveal: return
+	_last_reveal = c
+	for y in range(maxi(1, c.y - REVEAL), mini(H - 1, c.y + REVEAL + 1)):
+		for x in range(maxi(1, c.x - REVEAL), mini(W - 1, c.x + REVEAL + 1)):
+			if seen[y * W + x] == 1 or (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) > REVEAL * REVEAL: continue
+			seen[y * W + x] = 1
+			if grid[y * W + x] == 1: map_image.set_pixel(x, y, Color(0.52, 0.48, 0.42, 0.85))
+			elif grid[y * W + x - 1] == 1 or grid[y * W + x + 1] == 1 or grid[(y - 1) * W + x] == 1 or grid[(y + 1) * W + x] == 1:
+				map_image.set_pixel(x, y, Color(0.9, 0.82, 0.62, 0.95))
+	map_rev += 1
 
 func _spawn_boss():
 	var b = D.BOSSES[area.boss]
@@ -283,7 +496,6 @@ func _spawn_boss():
 func _place_tracks():
 	var middle = range(1, rooms.size() - 1)
 	middle.shuffle()
-	props = []
 	for i in Hunt.TRACKS:
 		var r = rooms[middle[i % middle.size()]]
 		var at = _open_spot(r)
@@ -334,7 +546,7 @@ func _place_events():
 	e.dmg *= 1.3
 	e.xp *= 10
 	var lamp_room = rooms[middle[1 % middle.size()]]
-	props = [{"pos": _open_spot(lamp_room), "kind": ["might", "wind", "haste", "stone"][randi() % 4], "used": false}]
+	props.append({"pos": _open_spot(lamp_room), "kind": ["might", "wind", "haste", "stone"][randi() % 4], "used": false})
 
 # ---------- players ----------
 func nearest_player(at):
@@ -682,16 +894,16 @@ func _kill(e):
 			p.flasks[i] = min(3.0, p.flasks[i] + (1.0 if e.boss else (0.6 if e.rare else 0.12)) * (0.5 if omen("thirst") else 1.0))
 		if e.rare or e.boss: trigger_charm(p, "elite")
 		if e.xp <= 0 and not e.boss: continue
-		if randf() < 0.4 or e.rare or e.boss:
+		if randf() < 0.18 or e.rare or e.boss:
 			_drop({"gold": int(randi_range(2, 6) * (1 + lv * 0.5) * (8 if e.boss else 1)), "owner": p.id}, e.pos)
 		var count = 0
 		if e.boss: count = 4 + int(Hunt.reward_bonus(contract) * 4) if not contract.is_empty() else 4
 		elif e.beast: count = 3
 		elif e.rare: count = 2
-		elif randf() < 0.11: count = 1
+		elif randf() < 0.05: count = 1
 		for i in count:
 			var rar = -1
-			if e.boss and i == 0: rar = 3 if randf() < 0.4 else 2
+			if e.boss and i == 0: rar = 3 if randf() < BAL.UNIQUE_BOSS else 2
 			_drop({"item": Hero.roll_item(lv + (1 if e.boss else 0), p.hero.st.rarity + (1.0 if e.rare or e.boss else 0.0), "", rar), "owner": p.id}, e.pos)
 	if "Splitting" in e.mods:
 		for i in 2:
@@ -938,7 +1150,13 @@ func _update_player(p, dt):
 		if lamp.used: continue
 		if lamp.kind == "track":
 			if lamp.pos.distance_to(p.pos) < 1.6: _find_track(lamp, p)
-		elif lamp.pos.distance_to(p.pos) < 1.1: _light(lamp, p)
+		elif LAMPS.has(lamp.kind):
+			if lamp.pos.distance_to(p.pos) < 1.1: _light(lamp, p)
+		elif lamp.kind == "checkpoint" and lamp.pos.distance_to(p.pos) < 2.4:
+			lamp.used = true
+			last_point = props.find(lamp)
+			say_at(lamp.pos, "Checkpoint", Color(0.55, 0.85, 1.0), true)
+			emit_sound("level")
 	for d in drops.duplicate():
 		if d.has("gold") and d.owner == p.id and d.pos.distance_to(p.pos) < 1.3:
 			say_at(d.pos, "+%d gold" % d.gold, Color(1, 0.85, 0.3))

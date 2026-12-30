@@ -43,7 +43,7 @@ func _ready():
 		for id in D.AREAS:
 			g.enter(id)
 			var w = g.world
-			assert(w.rooms.size() == D.AREAS[id].rooms, "rooms " + id)
+			assert(w.rooms.size() == D.AREAS[id].rooms + 3, "rooms " + id)
 			var boss = w.boss
 			var me = w.local
 			me.pos = boss.pos + Vector2(3, 3)
@@ -163,7 +163,8 @@ func stage4():
 			g.enter(id)
 			var w = g.world
 			var beasts = w.enemies.filter(func(e): return e.beast)
-			assert(beasts.size() == 1 and w.props.size() == 1, "events " + id)
+			var lamps = w.props.filter(func(l): return l.kind in ["might", "wind", "haste", "stone"])
+			assert(beasts.size() == 1 and lamps.size() == 1, "events " + id)
 			for e in w.enemies:
 				if w.solid(e.pos): print("WALL ", e.name, " ", e.pos, " boss=", e.boss, " beast=", e.beast, " rooms=", w.rooms, " W=", w.W)
 				assert(not w.solid(e.pos), "monster in a wall " + id)
@@ -188,10 +189,11 @@ func stage4():
 				me.life = g.hero.st.life; me.down = false
 				w.update(0.033)
 		# lamp
+		var lamp = w.props.filter(func(l): return l.kind in ["might", "wind", "haste", "stone"])[0]
 		me.buffs = []
-		me.pos = w.props[0].pos; me.life = g.hero.st.life
+		me.pos = lamp.pos; me.life = g.hero.st.life
 		w.update(0.02)
-		assert(w.props[0].used and me.buffs.size() >= 1, "lamp")
+		assert(lamp.used and me.buffs.size() >= 1, "lamp")
 		var parts_before = g.hero.parts.duplicate()
 		beast.hp = 1
 		w.damage_enemy(me, beast, 100.0, "phys")
@@ -361,7 +363,7 @@ func screens4():
 	var me = w.local
 	var beast = w.enemies.filter(func(e): return e.beast)[0]
 	me.pos = beast.pos + Vector2(2.5, 2.0)
-	w.props[0].pos = me.pos + Vector2(2.5, -2.0)
+	w.props.filter(func(l): return l.kind in ["might", "wind", "haste", "stone"])[0].pos = me.pos + Vector2(2.5, -2.0)
 	beast.state = "chase"
 	w._stagger(beast, 0.99); w._stagger(beast, 0.5)
 	for i in 4: w.update(0.03)

@@ -33,7 +33,10 @@ var held := []
 static var scenes := {}
 
 static func scene(n: String) -> Node3D:
-	if not scenes.has(n): scenes[n] = load("res://art3d/models/%s.glb" % n)
+	if not scenes.has(n):
+		var path = "res://art3d/models/%s.glb" % n
+		if not ResourceLoader.exists(path): path = "res://art3d/extra/%s.glb" % n  # ships inside the main pack
+		scenes[n] = load(path)
 	return scenes[n].instantiate()
 
 func setup(model_name: String, model_kind := HUMAN, s := 1.0):

@@ -21,7 +21,7 @@ const Music = preload("res://scripts/music.gd")
 const Settings = preload("res://scripts/settings.gd")
 const H = preload("res://scripts/hunt.gd")
 
-const VERSION = 9  # both sides must match
+const VERSION = 10  # both sides must match
 
 var hero = null
 var world = null
@@ -285,6 +285,20 @@ func _on_wiped():
 func _penalty():
 	hero.gold -= int(hero.gold * 0.1)
 
+# travel between the points of one area
+func warp_to(i):
+	if is_client(): net.send(1, {"t": "warp", "i": i})
+	else: world.warp(world.local, i)
+	menus.close()
+
+# get up at the last checkpoint instead of walking back from the village
+func rise_at_checkpoint():
+	if is_client(): return
+	_penalty()
+	_tell_guests({"t": "penalty"})
+	world.rise()
+	menus.close()
+
 func respawn():
 	if is_client(): return
 	_penalty()
@@ -412,6 +426,8 @@ func _host_message(id, msg):
 				p.dodge_t = msg.dodge_t
 		"flask": world.use_flask(p, clampi(msg.i, 0, 1))
 		"pickup": world.pick_up(p)
+		"open": world.open_chest(p)
+		"warp": world.warp(p, int(msg.i))
 		"dodged": sfx.play("dodge")
 		"hero":
 			var h = _read_hero(msg.get("hero"))
@@ -465,6 +481,9 @@ func interaction():
 	elif world.portal != null and p.pos.distance_to(world.portal) < 2.0:
 		return "portal"
 	if world.item_near(p) != null: return "item"
+	if not world.is_town:
+		if world.chest_near(p) != null: return "chest"
+		if world.point_near(p) >= 0: return "point"
 	return ""
 
 func prompt():
@@ -482,6 +501,8 @@ func prompt():
 		"return": return "F  -  Return to " + parked.area.name
 		"portal": return "F  -  Go to the village  " + ("(the drum has new quarries)" if world.area_id == "hunt" else "(the waypoint has the next area)")
 		"item": return "F  -  Pick up"
+		"chest": return "F  -  Open the " + ("ancient chest" if world.chest_near(p).kind == "rare_chest" else "chest")
+		"point": return "F  -  " + ("Waypoint" if world.props[world.point_near(p)].kind == "waypoint" else "Checkpoint") + ": travel"
 	if world.is_town and parked != null:
 		return "Your return portal is at the south end of the village"
 	return ""
@@ -490,6 +511,10 @@ func interact():
 	var what = interaction()
 	if what == "vendor": menus.open_vendor()
 	elif what == "smith": menus.open_smith()
+	elif what == "point": menus.open_map()
+	elif what == "chest":
+		if is_client(): net.send(1, {"t": "open"})
+		else: world.open_chest(world.local)
 	elif what == "item":
 		if world.local.hero.bag.size() >= Hero.BAG_SIZE:
 			hud.add_message("Your bag is full. Sell something in the village.", Color(1, 0.5, 0.4))
@@ -521,6 +546,9 @@ func _unhandled_input(ev):
 		# hop between the character screens with their keys
 		var tabs = {KEY_I: "inventory", KEY_H: "hearts", KEY_P: "tree", KEY_U: "awaken"}
 		var here = menus.current in tabs.values()
+		if menus.current == "map" and ev.physical_keycode == KEY_M:
+			menus.close()
+			return
 		if here and tabs.has(ev.physical_keycode) and tabs[ev.physical_keycode] != menus.current:
 			menus.call("open_" + tabs[ev.physical_keycode])
 			return
@@ -530,6 +558,7 @@ func _unhandled_input(ev):
 	match ev.physical_keycode:
 		KEY_ESCAPE: menus.open_pause()
 		KEY_I: menus.open_inventory()
+		KEY_M: menus.open_map()
 		KEY_H: menus.open_hearts()
 		KEY_P: menus.open_tree()
 		KEY_U: menus.open_awaken()
@@ -572,6 +601,7 @@ func _process(dt):
 	music.follow(world)
 	_soundscape(dt)
 	if world == null: return
+	if not world.is_town and world.local != null: world.reveal(world.local.pos)
 	# a solo game pauses while a menu is open; a shared one keeps running
 	if menus.visible and not net.active(): return
 	dt = min(dt, 0.05)

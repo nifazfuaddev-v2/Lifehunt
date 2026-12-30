@@ -93,7 +93,8 @@ func _draw():
 		things.append([20.0, "npc", [Vector2(13, 7), "Waypoint", Color(0.3, 0.7, 1.0)]])
 		things.append([18.0, "npc", [Vector2(6, 12), "Smith", Color(0.55, 0.25, 0.2)]])
 		things.append([26.0, "npc", [Vector2(14, 12), "Hunt Drum", Color(0.6, 0.15, 0.12)]])
-	for l in world.props: things.append([l.pos.x + l.pos.y, "offering", l])
+	for l in world.props:
+		if not l.kind in ["waypoint", "checkpoint", "chest", "rare_chest"]: things.append([l.pos.x + l.pos.y, "offering", l])
 	if world.portal != null:
 		things.append([world.portal.x + world.portal.y, "npc", [world.portal, "Portal", Color(0.6, 0.4, 1.0)]])
 	for p in world.players.values(): things.append([p.pos.x + p.pos.y, "hero", p])
@@ -153,7 +154,16 @@ func _overlay():
 		_label(three.project(Vector2(14, 12), 2.2), "Hunt Drum", Color(1.0, 0.55, 0.45), 15)
 	if world.portal != null: _label(three.project(world.portal, 2.4), "Portal", Color(0.8, 0.65, 1.0), 14)
 	for l in world.props:
-		if not l.used and l.pos.distance_to(me.pos) < 9.0: _label(three.project(l.pos, 1.3), "Track" if l.kind == "track" else "Offering lamp", Color(1.0, 0.85, 0.5), 13)
+		if l.pos.distance_to(me.pos) >= 9.0: continue
+		var tag = ""
+		match l.kind:
+			"waypoint": tag = "Waypoint"
+			"checkpoint": tag = "Checkpoint"
+			"rare_chest": tag = "" if l.used else "Ancient chest"
+			"chest": tag = "" if l.used else "Chest"
+			"track": tag = "" if l.used else "Track"
+			_: tag = "" if l.used else "Offering lamp"
+		if tag != "": _label(three.project(l.pos, 2.4 if l.kind in ["waypoint", "checkpoint"] else 1.3), tag, Color(1.0, 0.82, 0.3) if l.kind == "rare_chest" else Color(0.7, 0.87, 1.0) if l.kind in ["waypoint", "checkpoint"] else Color(1.0, 0.85, 0.5), 13)
 	for t in world.texts:
 		var p = three.project(t.pos, 1.8) + Vector2(0, -(0.9 - t.t) * 40)
 		_label(p, t.text, t.color, 22 if t.big else 15)

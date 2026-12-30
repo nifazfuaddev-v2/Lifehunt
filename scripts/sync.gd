@@ -13,7 +13,7 @@ const ENEMY_FIELDS = ["id", "type", "name", "pos", "r", "hp", "max", "color", "e
 # ---------- host side ----------
 static func area_message(w, peer):
 	return {"t": "area", "id": w.area_id, "W": w.W, "H": w.H, "grid": w.grid, "rooms": w.rooms, "you": peer,
-		"pos": w.players[peer].pos, "seq": w.players[peer].seq, "props": w.props, "contract": w.contract}
+		"pos": w.players[peer].pos, "seq": w.players[peer].seq, "props": w.props, "contract": w.contract, "sites": w.sites}
 
 static func snapshot(w, peer, fx, texts, sounds):
 	var players = []
@@ -26,7 +26,7 @@ static func snapshot(w, peer, fx, texts, sounds):
 	var here = w.players[peer].pos
 	var enemies = []
 	for e in w.enemies:
-		if not e.boss and e.pos.distance_to(here) > 22.0: continue
+		if not e.boss and e.pos.distance_to(here) > 19.0: continue
 		var row = []
 		for f in ENEMY_FIELDS: row.append(e[f])
 		enemies.append(row)
@@ -35,7 +35,7 @@ static func snapshot(w, peer, fx, texts, sounds):
 		if s.pos.distance_to(here) > 22.0: continue
 		shots.append([s.pos, s.vel, s.el, s.hostile, s.r])
 	return {"t": "snap", "area": w.area_id, "players": players, "enemies": enemies, "shots": shots, "zones": w.zones,
-		"drops": w.drops.filter(func(d): return d.owner == peer), "portal": w.portal, "props": w.props, "hunt_t": w.hunt_time, "fx": fx, "texts": texts, "sounds": sounds}
+		"drops": w.drops.filter(func(d): return d.owner == peer), "portal": w.portal, "used": PackedByteArray(w.props.map(func(l): return 1 if l.used else 0)), "hunt_t": w.hunt_time, "fx": fx, "texts": texts, "sounds": sounds}
 
 # ---------- joined player side ----------
 static func make_mirror(msg, hero):
@@ -44,7 +44,7 @@ static func make_mirror(msg, hero):
 	w.is_town = msg.id == "town"
 	w.contract = msg.get("contract", {})
 	w.area = H.area_for(w.contract) if msg.id == "hunt" else D.AREAS[msg.id] if D.AREAS.has(msg.id) else {"name": "Ferry Camp", "level": 1, "floor": Color(0.42, 0.31, 0.2), "wall": Color(0.2, 0.32, 0.16)}
-	w.W = msg.W; w.H = msg.H; w.grid = msg.grid; w.rooms = msg.rooms; w.props = msg.props
+	w.W = msg.W; w.H = msg.H; w.grid = msg.grid; w.rooms = msg.rooms; w.props = msg.props; w.sites = msg.get("sites", [])
 	var p = Player.new()
 	p.setup(msg.you, hero)
 	p.pos = msg.pos
@@ -106,7 +106,7 @@ static func apply(w, msg, sfx):
 	w.zones = msg.zones
 	w.drops = msg.drops
 	w.portal = msg.portal
-	w.props = msg.props
+	for i in mini(w.props.size(), msg.used.size()): w.props[i].used = msg.used[i] == 1
 	w.hunt_time = msg.hunt_t
 	w.fx.append_array(msg.fx)
 	w.texts.append_array(msg.texts)

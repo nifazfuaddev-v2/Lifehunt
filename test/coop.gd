@@ -104,7 +104,7 @@ func host():
 	check(g.guests[gid].essence.spirit + g.guests[gid].essence.blood > 0, "guest earns essence")
 	check(g.guests[gid].hearts_in(0) == ["hungry"], "guest's Heart reaches the host")
 	check(g.guests[gid].gear.weapon.get("temper", 0) == 1, "guest's tempered weapon reaches the host")
-	check(g.world.props.size() == 1, "area has a lamp")
+	check(g.world.props.filter(func(l): return l.kind in ["might", "wind", "haste", "stone"]).size() == 1, "area has a lamp")
 	for p in g.world.players.values():
 		p.pos = boss.pos + Vector2(3, 3); p.seq += 1; p.refill()
 	boss.state = "chase"
@@ -148,6 +148,20 @@ func host():
 	print("pull: ", far, " -> ", dragged, " -> ", later)
 	# the guest walks on toward the boss, but must never snap back out
 	check(dragged < far - 2.0 and later < dragged + 0.5, "pull drags the guest and it sticks")
+	# open areas: the guest travels between checkpoints and opens a chest
+	g.enter("keep")
+	g.world.enemies.clear(); g.world.boss = null
+	var cps = []
+	for i in g.world.props.size():
+		if g.world.props[i].kind == "checkpoint": cps.append(i)
+	g.world.props[cps[0]].used = true
+	await play(1.5, false)
+	check(g.world.players[gid].pos.distance_to(g.world.props[cps[0]].pos) < 2.5, "guest warps to a checkpoint")
+	var chest = g.world.props.filter(func(l): return l.kind == "rare_chest")[0]
+	var gp = g.world.players[gid]
+	gp.pos = chest.pos; gp.seq += 1
+	await play(1.5, false)
+	check(chest.used, "guest opens a chest")
 	# the Hunt, together
 	g.hero.killed.append("last")
 	g.start_hunt({"boss": "gorm", "night": 1, "omens": ["storm"]})
@@ -198,6 +212,12 @@ func client():
 			g.hero.temper("weapon")
 			g.gear_changed()
 		max_players = max(max_players, g.world.players.size())
+		if g.world.area_id == "keep":
+			var here = g.world.point_near(me)
+			if here >= 0 and g.world.props[here].kind == "waypoint":
+				for i in g.world.props.size():
+					if g.world.props[i].kind == "checkpoint" and g.world.props[i].used: g.warp_to(i)
+			if g.world.chest_near(me) != null and g.interaction() == "chest": g.interact()
 		if g.world.area_id == "hunt":
 			tracks_seen = max(tracks_seen, g.world.props.filter(func(l): return l.kind == "track" and l.used).size())
 			if g.world.boss != null and g.world.boss.name.begins_with("Quarry") and g.world.area.night == 1: quarry_seen = true

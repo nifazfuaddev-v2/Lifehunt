@@ -436,7 +436,46 @@ func open_dead():
 		_text(v, "Waiting for the host...", U.FAINT)
 		_button(v, "m_exit", "Leave", func(): game.to_title(), 220)
 	else:
+		if not game.world.is_town and game.world.contract.is_empty():
+			_button(v, "m_checkpoint", "Rise at the last checkpoint", game.rise_at_checkpoint, 280)
 		_button(v, "m_host", "Return to the village", game.respawn, 280)
+
+# ---------- the map of this area ----------
+const MapView = preload("res://scripts/mapview.gd")
+
+func open_map():
+	var w = game.world
+	if w == null or w.is_town: return
+	var v = _start("map", w.area.name, "m_map")
+	var here = w.point_near(w.local)
+	var view = MapView.new()
+	view.setup(w, 3.3)
+	v.add_child(view)
+	for i in w.props.size():
+		var l = w.props[i]
+		if not l.kind in ["waypoint", "checkpoint"] or not l.used: continue
+		var t = U.Tile.new()
+		t.tex = U.icon("m_waypoint" if l.kind == "waypoint" else "m_checkpoint")
+		t.tint = Color(0.55, 0.85, 1.0)
+		t.size = Vector2(34, 34)
+		t.position = view.spot(l.pos) - t.size / 2
+		t.disabled = here < 0 or i == here
+		t.selected = i == here
+		t.set_card({"title": "Waypoint (entrance)" if l.kind == "waypoint" else "Checkpoint %d" % _point_number(w, i),
+			"sub": "You are here" if i == here else ("Click to travel" if here >= 0 else "Stand at a waypoint or checkpoint to travel")})
+		t.pressed.connect(game.warp_to.bind(i), CONNECT_DEFERRED)
+		view.add_child(t)
+	var lit = w.props.filter(func(l): return l.kind == "checkpoint" and l.used).size()
+	var all = w.props.filter(func(l): return l.kind == "checkpoint").size()
+	_text(v, "Checkpoints %d / %d.  %s" % [lit, all, "Click one to travel there." if here >= 0 else "Stand at one to travel."], U.FAINT, 14)
+	if here >= 0 and w.props[here].kind == "waypoint" and not game.is_client() and w.contract.is_empty():
+		_button(v, "m_waypoint", "Other areas", open_waypoint, 220)
+
+func _point_number(w, index):
+	var n = 0
+	for i in index + 1:
+		if w.props[i].kind == "checkpoint": n += 1
+	return n
 
 # ---------- hearts ----------
 func open_hearts():
