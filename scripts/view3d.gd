@@ -332,8 +332,17 @@ func _brazier(pos: Vector3, color: Color):
 	scenery.add_child(l)
 	fires.append(l)
 
+func _code(x, y, w) -> int:
+	return w.grid[y * w.W + x] if x >= 0 and y >= 0 and x < w.W and y < w.H else 0
+
+# ground one can see (walkable, or with something standing on it)
 func _floor(x, y, w) -> bool:
-	return x >= 0 and y >= 0 and x < w.W and y < w.H and w.grid[y * w.W + x] == 1
+	var c = _code(x, y, w)
+	return c == 1 or c == 4
+
+# anything that is not solid rock
+func _open(x, y, w) -> bool:
+	return _code(x, y, w) != 0
 
 func build(world):
 	clear()
@@ -352,25 +361,8 @@ func build(world):
 	sun.light_energy = 2.5 if grim else 1.8
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(world.grid)
-	# ground, only where one can walk
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for y in world.H:
-		for x in world.W:
-			if not _floor(x, y, world): continue
-			var c = [Vector3(x, 0, y), Vector3(x + 1, 0, y), Vector3(x + 1, 0, y + 1), Vector3(x, 0, y + 1)]
-			for i in [0, 1, 2, 0, 2, 3]:
-				st.set_normal(Vector3.UP)
-				st.set_tangent(Plane(1, 0, 0, 1))
-				st.set_uv(Vector2(c[i].x, c[i].z) * TILE)
-				st.add_vertex(c[i] * TILE)
-	var ground := MeshInstance3D.new()
-	ground.mesh = st.commit()
-	var gm: StandardMaterial3D = M.all()[look[0]].duplicate()
-	gm.albedo_color = Color(look[1])
-	gm.uv1_scale = Vector3.ONE * (0.28 if look[0] == "flag" else 0.16 if look[0] == "snow" else 0.22)
-	ground.material_override = gm
-	scenery.add_child(ground)
+	_ground(world, look, rng)
+	_water(world, look)
 	# the river of the dead, far below
 	var river := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -401,15 +393,15 @@ void fragment(){
 	var cover := []
 	for y in world.H:
 		for x in world.W:
-			if _floor(x, y, world): continue
+			if _open(x, y, world): continue
 			var near = false
 			for dy in [-1, 0, 1]:
 				for dx in [-1, 0, 1]:
-					if _floor(x + dx, y + dy, world): near = true
+					if _open(x + dx, y + dy, world): near = true
 			if not near: continue
-			var inside = (_floor(x - 1, y, world) or _floor(x - 2, y, world)) and (_floor(x + 1, y, world) or _floor(x + 2, y, world)) \
-				and (_floor(x, y - 1, world) or _floor(x, y - 2, world)) and (_floor(x, y + 1, world) or _floor(x, y + 2, world))
-			var front = _floor(x - 1, y, world) or _floor(x, y - 1, world) or _floor(x - 1, y - 1, world)
+			var inside = (_open(x - 1, y, world) or _open(x - 2, y, world)) and (_open(x + 1, y, world) or _open(x + 2, y, world)) \
+				and (_open(x, y - 1, world) or _open(x, y - 2, world)) and (_open(x, y + 1, world) or _open(x, y + 2, world))
+			var front = _open(x - 1, y, world) or _open(x, y - 1, world) or _open(x - 1, y - 1, world)
 			var low = front or inside
 			var w = dr.get("walls", ["cell_wall", 3, "cell_low", 2])
 			var n = w[2] + str(rng.randi_range(0, w[3] - 1)) if low else w[0] + str(rng.randi_range(0, w[1] - 1))
@@ -449,11 +441,11 @@ void fragment(){
 	# things standing along the far walls, and litter on the ground
 	for y in range(1, world.H - 1):
 		for x in range(1, world.W - 1):
-			if not _floor(x, y, world): continue
+			if _code(x, y, world) != 1: continue
 			var mid = Vector2(x + 0.5, y + 0.5)
 			for side in [[Vector2i(0, -1), 0.0, x], [Vector2i(-1, 0), PI * 0.5, y]]:
 				var d: Vector2i = side[0]
-				if _floor(x + d.x, y + d.y, world) or side[2] % 3 != 0: continue
+				if _open(x + d.x, y + d.y, world) or side[2] % 3 != 0: continue
 				var yaw: float = side[1]
 				var stand = at(mid + Vector2(d) * 0.2)
 				var pick = rng.randf()
@@ -502,6 +494,7 @@ void fragment(){
 				for k in [-1.4, 0.0, 1.4]: _place("swords", head + Vector3(k, 0, 0.2), rng.randf() * TAU, 1.4)
 			_: _place("altar", head, 0.0)
 		for i in [-1, 1]: _brazier(at(Vector2(r.position.x + r.size.x * 0.5 + i * 2.6, r.position.y + 1.4)), fire)
+	_terrain(world)
 	_flush_batch()
 	if dr.has("fall"): _weather(dr.fall)
 	if world.is_town:
@@ -577,6 +570,182 @@ func _stand(i: int, l: Dictionary, world):
 					orb(at(l.pos, 0.75 + 0.25 * sin(t * 2 + k)) + Vector3(cos(a), 0, sin(a)) * 0.6, 0.035, Color(1.0, 0.85, 0.35), 3.0)
 				lamp(at(l.pos, 1.3), Color(1.0, 0.75, 0.3), 1.6, 4.0)
 
+const Terrain = preload("res://scripts/terrain.gd")
+
+# the ground: patches of another colour, worn ways, darker by the water
+func _ground(world, look, rng: RandomNumberGenerator):
+	var theme = Terrain.THEMES.get(look_of(world))
+	var patch = Color(theme[3]) if theme else Color.WHITE
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.randi()
+	noise.frequency = 0.085
+	var worn := {}  # corner -> 0..1
+	for line in world.paths:
+		for i in line.size() - 1:
+			for k in 4:
+				var p: Vector2 = line[i].lerp(line[i + 1], k / 4.0)
+				for y in range(int(p.y) - 2, int(p.y) + 4):
+					for x in range(int(p.x) - 2, int(p.x) + 4):
+						var near = clampf(1.6 - Vector2(x, y).distance_to(p) * 0.65, 0.0, 1.0)
+						if near > worn.get(Vector2i(x, y), 0.0): worn[Vector2i(x, y)] = near
+	var shade := {}
+	var colour = func(x: int, y: int) -> Color:
+		var key = Vector2i(x, y)
+		if shade.has(key): return shade[key]
+		var c = Color(0.8, 0.8, 0.8)
+		var n = smoothstep(0.02, 0.38, noise.get_noise_2d(x, y))
+		c = c.lerp(Color(patch.r * 0.72, patch.g * 0.72, patch.b * 0.72), n)
+		c = c.lerp(Color(0.55, 0.52, 0.5), smoothstep(0.1, 0.45, noise.get_noise_2d(x + 300, y - 170)) * 0.7)
+		c = c.lerp(Color(1.0, 0.9, 0.74), worn.get(key, 0.0) * 0.8)
+		var wet = 0
+		for d in [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]:
+			var code = _code(x + d.x, y + d.y, world)
+			if code == 2 or code == 3: wet += 1
+		if wet > 0: c = c.darkened(0.22 + 0.08 * wet)
+		shade[key] = c
+		return c
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for y in world.H:
+		for x in world.W:
+			if not _floor(x, y, world): continue
+			var c = [Vector2i(x, y), Vector2i(x + 1, y), Vector2i(x + 1, y + 1), Vector2i(x, y + 1)]
+			for i in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.set_tangent(Plane(1, 0, 0, 1))
+				st.set_uv(Vector2(c[i]) * TILE)
+				st.set_color(colour.call(c[i].x, c[i].y))
+				st.add_vertex(Vector3(c[i].x, 0, c[i].y) * TILE)
+	var ground := MeshInstance3D.new()
+	ground.mesh = st.commit()
+	var gm: StandardMaterial3D = M.all()[look[0]].duplicate()
+	gm.albedo_color = Color(look[1]).lightened(0.12)
+	gm.vertex_color_use_as_albedo = true
+	gm.uv1_scale = Vector3.ONE * (0.28 if look[0] == "flag" else 0.16 if look[0] == "snow" else 0.22)
+	ground.material_override = gm
+	scenery.add_child(ground)
+
+const WATER_SHADER = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec3 deep : source_color;
+uniform vec3 foam : source_color;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void fragment(){
+	vec2 p = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xz*0.8;
+	float a = n(p+vec2(TIME*0.25,TIME*0.1)+n(p*1.9-TIME*0.2)*1.4);
+	float b = n(p*2.3-vec2(TIME*0.18,0.0));
+	ALBEDO = mix(deep*(0.75+0.35*b), foam, pow(1.0-abs(a-0.5)*2.0, 9.0)*0.8);
+}
+"""
+
+# water and lava surfaces, and the faces of the banks and drops
+func _water(world, look):
+	var theme = Terrain.THEMES.get(look_of(world))
+	if theme == null: return
+	var molten = theme[0] in ["lava", "pits"]
+	var wet := SurfaceTool.new()
+	wet.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bank := SurfaceTool.new()
+	bank.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any_wet = false
+	var any_bank = false
+	var sides = [[Vector2i(1, 0), Vector2(1, 0), Vector2(1, 1)], [Vector2i(-1, 0), Vector2(0, 1), Vector2(0, 0)],
+		[Vector2i(0, 1), Vector2(1, 1), Vector2(0, 1)], [Vector2i(0, -1), Vector2(0, 0), Vector2(1, 0)]]
+	for y in world.H:
+		for x in world.W:
+			var code = _code(x, y, world)
+			if code == 2:
+				any_wet = true
+				var c = [Vector3(x, 0, y), Vector3(x + 1, 0, y), Vector3(x + 1, 0, y + 1), Vector3(x, 0, y + 1)]
+				for i in [0, 1, 2, 0, 2, 3]:
+					wet.set_normal(Vector3.UP)
+					wet.add_vertex(c[i] * TILE + Vector3(0, -0.22, 0))
+			if code != 1 and code != 4: continue
+			for side in sides:
+				var next = _code(x + side[0].x, y + side[0].y, world)
+				if next != 2 and next != 3: continue
+				any_bank = true
+				var a = Vector2(x, y) + side[1]
+				var b = Vector2(x, y) + side[2]
+				var down = -0.45 if next == 2 else -5.0
+				var quad = [at(a), at(b), at(b, down), at(a, down)]
+				var out = Vector3(side[0].x, 0, side[0].y)
+				for i in [0, 1, 2, 0, 2, 3]:
+					bank.set_normal(out)
+					bank.set_uv(Vector2((a.x + a.y if i in [0, 3] else b.x + b.y) * TILE, -quad[i].y))
+					bank.set_tangent(Plane(out.cross(Vector3.UP), 1))
+					bank.add_vertex(quad[i])
+	if any_wet:
+		var mi := MeshInstance3D.new()
+		mi.mesh = wet.commit()
+		var sh := Shader.new()
+		sh.code = WATER_SHADER
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		var tone = Color(look[5])
+		m.set_shader_parameter("deep", Color(1.0, 0.22, 0.02) if molten else tone.lightened(0.04))
+		m.set_shader_parameter("foam", Color(1.0, 0.85, 0.3) if molten else tone.lightened(0.45))
+		mi.material_override = m
+		scenery.add_child(mi)
+	if any_bank:
+		var mi := MeshInstance3D.new()
+		mi.mesh = bank.commit()
+		var m: StandardMaterial3D = M.all()["rock"].duplicate()
+		m.albedo_color = Color(look[2]).darkened(0.25)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.uv1_scale = Vector3.ONE * 0.5
+		mi.material_override = m
+		scenery.add_child(mi)
+
+# the terrain pieces laid down when the map was made
+func _terrain(world):
+	for d in world.decor:
+		var p = Vector2(d[1], d[2])
+		var y = -0.2 if d[0] == "lilypads" else 0.0
+		_batch(d[0], at(p, y), d[3], d[4])
+		if d[0] == "campfire":
+			_flame(scenery, at(p, 0.05), 0.55, Color("ff8a30"))
+			_fire_light(at(p, 1.2), Color("ff9040"))
+		elif d[0] == "great_pyre":
+			_flame(scenery, at(p, 1.0 * d[4]), 1.5 * d[4], Color("ff7a28"))
+			_fire_light(at(p, 2.0), Color("ff7028"))
+		elif d[0] == "crystals" and d[4] > 1.2:
+			_fire_light(at(p, 1.6), Color("60a8ff"))
+	# stones along the water's edge, to break up the straight banks
+	for y in range(1, world.H - 1):
+		for x in range(1, world.W - 1):
+			if _code(x, y, world) != 1 or Vector2i(x, y) in world.decks: continue
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var next = _code(x + d.x, y + d.y, world)
+				if (next == 2 or next == 3) and posmod(x * 7 + y * 13 + d.x * 3 + d.y, 5) < 2:
+					var p = Vector2(x, y) + Vector2(0.5, 0.5) + Vector2(d) * 0.48
+					_batch("rubble" if (x + y) % 2 else "rubble2", at(p, -0.05), (x * 3 + y) * 1.3, 0.35 + 0.04 * ((x + y * 5) % 4))
+	for q in world.decks:
+		_batch("plank", at(Vector2(q) + Vector2(0.5, 0.5), 0.02), 0.0, TILE)
+		if (q.x + q.y) % 2 == 0:
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if _code(q.x + d.x, q.y + d.y, world) == 2:
+					_batch("bridge_post", at(Vector2(q) + Vector2(0.5, 0.5) + Vector2(d) * 0.42))
+	if world.landmark != null:  # so it can be seen from a distance
+		var l := OmniLight3D.new()
+		l.position = at(world.landmark, 4.5)
+		l.light_color = Color(LOOKS[look_of(world)][4]).lightened(0.35)
+		l.light_energy = 2.6
+		l.omni_range = 12.0
+		scenery.add_child(l)
+
+func _fire_light(pos: Vector3, color: Color):
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = color
+	l.light_energy = 3.0
+	l.omni_range = 7.0
+	l.set_meta("phase", randf() * 20.0)
+	scenery.add_child(l)
+	fires.append(l)
+
 # something standing along a far wall
 func _north(dr: Dictionary, rng: RandomNumberGenerator, stand: Vector3, yaw: float):
 	var pick = rng.randf()
@@ -597,12 +766,12 @@ func _forest(world, rng: RandomNumberGenerator, kinds: Array):
 			var ok = true
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
-					if _floor(x + dx, y + dy, world): ok = false
+					if _open(x + dx, y + dy, world): ok = false
 			if not ok: continue
 			var close = false
 			for d in range(2, 5):
-				if _floor(x - d, y - d, world) or _floor(x - d, y - d + 1, world) or _floor(x - d + 1, y - d, world): ok = false
-				if _floor(x - d, y, world) or _floor(x, y - d, world) or _floor(x + d, y, world) or _floor(x, y + d, world): close = true
+				if _open(x - d, y - d, world) or _open(x - d, y - d + 1, world) or _open(x - d + 1, y - d, world): ok = false
+				if _open(x - d, y, world) or _open(x, y - d, world) or _open(x + d, y, world) or _open(x, y + d, world): close = true
 			if not ok or not close: continue
 			var basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.05))
 			lists[0 if rng.randf() < 0.6 else 1].append(Transform3D(basis, at(Vector2(x + rng.randf(), y + rng.randf()), 0.5)))

@@ -10,6 +10,7 @@ const Player = preload("res://scripts/player.gd")
 const BAL = preload("res://scripts/balance.gd")
 const C = preload("res://scripts/craft.gd")
 const Hunt = preload("res://scripts/hunt.gd")
+const Terrain = preload("res://scripts/terrain.gd")
 
 signal message(text, color)
 signal sound(name)
@@ -54,6 +55,11 @@ const GRID = 4         # regions across and down
 const CHESTS = ["chest", "rare_chest"]
 const REVEAL = 13      # how far a hunter can see on the map
 var sites = []         # region centres, in order of distance from the entrance
+var paths = []         # the ways between regions, as lines of points
+var decor = []         # terrain pieces: [model, x, y, turn, size]
+var decks = []         # bridge boards
+var camps = []
+var landmark = null    # where the area's great sight stands
 var far_sites = []     # dead ends off the main way: where the best things hide
 var last_point = -1    # prop index of the checkpoint the party last used
 var seen = PackedByteArray()  # map explored on this computer
@@ -170,15 +176,19 @@ func _generate():
 		_blob(at, randf_range(9.0, 11.0))
 		for k in 5:
 			_blob(at + Vector2.from_angle(randf() * TAU) * randf_range(5.0, 9.0), randf_range(4.0, 7.0))
+	paths = []
 	for l in links:
 		var a = Vector2(centres[l[0]])
 		var b = Vector2(centres[l[1]])
 		var side = (b - a).normalized().orthogonal()
 		var bend = randf_range(-7.0, 7.0)
 		var width = randf_range(3.2, 5.0)
+		var line = []
 		for i in 15:
 			var k = i / 14.0
-			_blob(a.lerp(b, k) + side * sin(k * PI) * bend, width + randf_range(-0.6, 0.8))
+			line.append(a.lerp(b, k) + side * sin(k * PI) * bend)
+			_blob(line[i], width + randf_range(-0.6, 0.8))
+		paths.append(line)
 	_blob(Vector2(centres[lair]), 11.0)
 	sites = []
 	rooms = []
@@ -190,6 +200,7 @@ func _generate():
 		if ways == 1 and i != 0 and i != lair: far_sites.append(sites.size() - 1)
 	if far_sites.is_empty(): far_sites = [sites.size() - 2]
 	_add_cover()
+	Terrain.dress(self, area.get("look", area_id))
 	_seal()
 
 # pockets that cannot be walked to are filled in
@@ -204,7 +215,8 @@ func _seal():
 			if grid[n] == 1 and reach[n] == 0:
 				reach[n] = 1
 				todo.append(n)
-	grid = reach
+	for i in W * H:
+		if grid[i] == 1 and reach[i] == 0: grid[i] = 0
 
 func _blob(at, radius):
 	var r = int(ceil(radius))
@@ -216,7 +228,7 @@ func _blob(at, radius):
 func _add_cover():
 	var tries = sites.size() * 60
 	var placed = 0
-	while tries > 0 and placed < sites.size() * 7:
+	while tries > 0 and placed < sites.size() * 4:
 		tries -= 1
 		var at = Vector2i(randi_range(6, W - 7), randi_range(6, H - 7))
 		if grid[at.y * W + at.x] == 0: continue
@@ -258,6 +270,12 @@ func _open_spot(r):
 func solid(p):
 	var x = int(floor(p.x)); var y = int(floor(p.y))
 	if x < 0 or y < 0 or x >= W or y >= H: return true
+	return grid[y * W + x] != 1
+
+# rock stops sight and arrows; water, drops and things standing about do not
+func opaque(p):
+	var x = int(floor(p.x)); var y = int(floor(p.y))
+	if x < 0 or y < 0 or x >= W or y >= H: return true
 	return grid[y * W + x] == 0
 
 func _fits(p, r):
@@ -275,7 +293,7 @@ func slide(p, delta, r):
 func sees(a, b):
 	var n = int(a.distance_to(b) * 2) + 1
 	for i in n:
-		if solid(a.lerp(b, float(i) / n)): return false
+		if opaque(a.lerp(b, float(i) / n)): return false
 	return true
 
 # ---------- monsters ----------
@@ -341,6 +359,8 @@ func _populate():
 		if spot == null or spot.distance_to(Vector2(sites[0])) < 15.0: continue
 		avoid.append(spot)
 		_pack(spot, randi_range(3, 5) + extra, 3.5, types)
+	for c in camps:  # someone keeps each fire
+		_pack(_near(c + Vector2(1.4, 1.4), 1.5), randi_range(3, 4) + extra, 3.0, types)
 	_place_points()
 	_place_chests()
 	if contract.is_empty():
@@ -464,8 +484,12 @@ func reveal(at: Vector2):
 		for x in range(maxi(1, c.x - REVEAL), mini(W - 1, c.x + REVEAL + 1)):
 			if seen[y * W + x] == 1 or (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) > REVEAL * REVEAL: continue
 			seen[y * W + x] = 1
-			if grid[y * W + x] == 1: map_image.set_pixel(x, y, Color(0.52, 0.48, 0.42, 0.85))
-			elif grid[y * W + x - 1] == 1 or grid[y * W + x + 1] == 1 or grid[(y - 1) * W + x] == 1 or grid[(y + 1) * W + x] == 1:
+			var g = grid[y * W + x]
+			if g == 1: map_image.set_pixel(x, y, Color(0.52, 0.48, 0.42, 0.85))
+			elif g == 2: map_image.set_pixel(x, y, Color(0.2, 0.38, 0.55, 0.9))
+			elif g == 3: map_image.set_pixel(x, y, Color(0.1, 0.08, 0.13, 0.9))
+			elif g == 4: map_image.set_pixel(x, y, Color(0.3, 0.29, 0.22, 0.9))
+			elif grid[y * W + x - 1] != 0 or grid[y * W + x + 1] != 0 or grid[(y - 1) * W + x] != 0 or grid[(y + 1) * W + x] != 0:
 				map_image.set_pixel(x, y, Color(0.9, 0.82, 0.62, 0.95))
 	map_rev += 1
 
@@ -1348,7 +1372,9 @@ func _support(e, tp, dir):
 func _walk(e, delta):
 	var p = slide(e.pos, delta, e.r)
 	if p.distance_to(e.pos) < delta.length() * 0.3:  # stuck on a corner: sidestep
-		p = slide(e.pos, delta.rotated(1.4 if int(e.cd * 0.5) % 2 == 0 else -1.4), e.r)
+		var turn = 1.0 if int(e.cd * 0.35 + e.id) % 2 == 0 else -1.0
+		p = slide(e.pos, delta.rotated(1.4 * turn), e.r)
+		if p.distance_to(e.pos) < delta.length() * 0.3: p = slide(e.pos, delta.rotated(2.3 * turn), e.r)
 	for o in enemies:
 		if o != e and not o.boss:
 			var d = p - o.pos
@@ -1529,7 +1555,7 @@ func _update_shots(dt):
 			var prey = nearest_player(s.pos)
 			if prey != null: s.vel = s.vel.rotated(clamp(s.vel.angle_to(prey.pos - s.pos), -1.5 * dt, 1.5 * dt))
 		s.pos += s.vel * dt
-		var gone = s.life <= 0.0 or solid(s.pos)
+		var gone = s.life <= 0.0 or opaque(s.pos)
 		if s.hostile:
 			for p in players.values():
 				if not gone and not p.down and s.pos.distance_to(p.pos) < s.r + 0.3:

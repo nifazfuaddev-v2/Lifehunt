@@ -21,7 +21,7 @@ const Music = preload("res://scripts/music.gd")
 const Settings = preload("res://scripts/settings.gd")
 const H = preload("res://scripts/hunt.gd")
 
-const VERSION = 10  # both sides must match
+const VERSION = 11  # both sides must match
 
 var hero = null
 var world = null

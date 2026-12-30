@@ -1,4 +1,4 @@
-LIFEHUNT  -  Open World, stage 1
+LIFEHUNT  -  Open World, stage 2
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,22 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OPEN WORLD, STAGE 2: TERRAIN AND SCENERY
+  - Water. Some areas have ponds, some a winding river with plank bridges, and
+    a few have lava. You cannot walk into any of it, but arrows and spells fly
+    across.
+  - Chasms. Underground and mountain areas have holes that drop to the river
+    of the dead. Go around them; you can shoot over them.
+  - Ruins, groves, standing stones, colonnades, graveyards, rock outcrops,
+    crystals, bone fields, wrecks and pyres. Each area gets its own mix.
+  - Camps. Tents round a fire, with a pack of enemies keeping it.
+  - One great landmark in each area (a longship, a hollow tree, a giant skull,
+    a fallen colossus, a temple and so on). Once you have explored near it,
+    it shows on your map with a star.
+  - The ground has worn paths and patches of other colours.
+  - The map shows water and chasms.
+  - Everyone in a co-op game needs this version.
 
 OPEN WORLD, STAGE 1: OPEN AREAS
   Areas         Wide open regions joined by broad paths with loops, about

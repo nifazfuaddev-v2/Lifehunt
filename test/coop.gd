@@ -11,7 +11,7 @@ func frame():
 func shot(name):
 	if DisplayServer.get_name() == "headless": return
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("user://%s.png" % name)
+	get_viewport().get_texture().get_image().save_png("/home/claude/shots/%s.png" % name)
 
 func check(ok, what):
 	print(role, ("  PASS " if ok else "  FAIL ") + what)
