@@ -19,6 +19,17 @@ const NORSE_FOES = {"mamdo": ["draugr", 0, 1.0], "kite": ["wolf", 1, 0.9], "daco
 	"scarecrow": ["troll", 0, 0.95], "taxman": ["seidr", 0, 1.0], "haunt": ["wight", 0, 1.0]}
 const NORSE_BOSSES = {"mamdo": ["glamr", 0, 1.3], "gechho": ["gullveig", 0, 1.35], "overseer": ["hrimgrim", 0, 1.3], "raghu": ["ragnvald", 0, 1.4],
 	"moni": ["fafnir", 1, 1.6], "baghui": ["skoll", 1, 1.35], "caller": ["urd", 0, 1.35], "zamindar": ["hel", 0, 1.35]}
+const MYTH_FOES = {"adder": ["asp", 1, 1.0], "eel": ["babird", 1, 0.8], "shellback": ["scarab", 1, 0.9], "drummer": ["jackalpriest", 0, 1.0], "mender": ["embalmer", 0, 1.0], "rotcap": ["mummy", 0, 1.05], "mist": ["banshee", 0, 1.0], "goat": ["pooka", 1, 0.9], "crow": ["crow", 1, 0.8], "thunderer": ["druid", 0, 1.0], "cairn": ["golem", 0, 0.9], "hollow_monk": ["hollowmonk", 0, 1.0], "ashling": ["ashdraugr", 0, 1.0], "keeper": ["herald", 0, 1.0], "fetter": ["chainjotun", 0, 0.95], "vulture": ["eagle", 1, 0.85], "cinder": ["volva", 0, 1.0], "scribe": ["revenant", 0, 1.0]}
+const MYTH_BOSSES = {"karkat": ["khepri", 1, 1.15], "moulder": ["meretseger", 0, 1.2], "kalnagini": ["wadjet", 0, 1.15], "pearl": ["sobek", 0, 1.1], "hawker": ["anubis", 0, 1.15], "andha": ["aken", 0, 1.2], "mani": ["serqet", 1, 1.1], "kaalnaag": ["apophis", 1, 1.25], "meghdanob": ["balor", 0, 1.1], "jatadhari": ["cernunnos", 0, 1.15], "bajpakhi": ["stormhawk", 1, 1.0], "kupi": ["cailleach", 0, 1.2], "shila": ["dolmen", 0, 1.05], "toad": ["raintoad", 1, 1.9], "kapalik": ["cromdruid", 0, 1.2], "jhor": ["morrigan", 0, 1.25], "warden_gate": ["garm", 1, 1.05], "chita": ["sinmara", 0, 1.15], "shakun": ["hraesvelgr", 1, 1.05], "jora": ["thrym", 0, 1.05], "lekhok": ["mimir", 0, 1.25], "shikol": ["fenrir", 1, 1.1], "mashan": ["surtr", 0, 1.15], "first": ["huntsman", 0, 1.35]}
+# what the new acts' humanoids carry: [boss?][type] = [[weapon, hand, size]]
+const MYTH_ARMS = {"drummer": [["w_club", "r", 1.0]], "mender": [["w_staff", "r", 1.0]], "rotcap": [], "mist": [], "thunderer": [["w_staff", "r", 1.0]],
+	"cairn": [], "hollow_monk": [["w_wand", "r", 1.2]], "ashling": [["w_axe", "r", 1.0]], "keeper": [["w_staff", "r", 1.1]], "fetter": [["w_mace", "r", 1.4]],
+	"cinder": [["w_wand", "r", 1.2]], "scribe": [["w_dagger", "r", 1.3]]}
+const MYTH_BOSS_ARMS = {"moulder": [["w_staff", "r", 1.2]], "kalnagini": [["w_spear", "r", 1.3]], "pearl": [["w_spear", "r", 1.6]], "hawker": [["w_staff", "r", 1.4]],
+	"andha": [["w_staff", "r", 1.5]], "meghdanob": [["w_club", "r", 1.7]], "jatadhari": [["w_spear", "r", 1.5]], "kupi": [["w_staff", "r", 1.2]],
+	"kapalik": [["w_scythe", "r", 1.2]], "jhor": [["w_spear", "r", 1.5]], "chita": [["w_sword", "r", 1.6]], "jora": [["w_axe", "r", 2.0]],
+	"lekhok": [["w_staff", "r", 1.4]], "mashan": [["w_sword", "r", 2.4]], "first": [["w_spear", "r", 1.7]]}
+const FLYERS = ["babird", "crow", "eagle", "stormhawk", "hraesvelgr"]
 const WEAPON_UP = {"sword": Vector3(0, 0.45, 0.9), "dagger": Vector3(0, 0.2, 1), "axe": Vector3(0, 0.75, 0.65), "mace": Vector3(0, 0.7, 0.7),
 	"claw": Vector3(0, -0.35, 1), "spear": Vector3(0, 1, 0.25), "bow": Vector3(0, 1, 0.1), "wand": Vector3(0, 0.6, 0.8), "staff": Vector3(0, 1, 0.08)}
 # floor material, floor tint, wall tint, fill light colour, brazier colour, river colour, dressing
@@ -41,6 +52,57 @@ const LOOKS = {
 	"shal": ["snow", "7c8ca4", "606878", "4c6488", "90d0ff", "0c2c44", "wild"],
 	"well": ["snow", "8c94b4", "70748c", "6868a8", "80b8ff", "142860", "wild"],
 	"haveli": ["flag", "58687c", "5c6878", "5878a8", "60e0c0", "0c4038", "hall"],
+	"sinkhole": ["snow", "b09468", "b89870", "b08c68", "ffb040", "103830", "dunes"],
+	"roots": ["earth", "5c6448", "6c7058", "608878", "b0e870", "143c28", "rot"],
+	"steps": ["flag", "a89068", "c0a070", "a89078", "ffc050", "0c3438", "temple"],
+	"grotto": ["flag", "9a8450", "b09458", "b09858", "ffd060", "0c4050", "vault"],
+	"market": ["earth", "8c7c60", "a89470", "8c7c8c", "ff9038", "201408", "necro"],
+	"ferry": ["snow", "70705c", "807860", "5c74a8", "70c8ff", "0c2850", "nile"],
+	"sanctum": ["flag", "5c8078", "709488", "68a098", "50ffb0", "083828", "temple"],
+	"throne": ["flag", "584870", "685878", "7868b0", "c060ff", "1c0838", "temple"],
+	"cloudfoot": ["earth", "58703c", "788470", "8ca0b4", "ffb060", "1c3438", "moor"],
+	"terraces": ["earth", "4c6434", "687060", "809890", "ffa850", "142c20", "moor"],
+	"monastery": ["flag", "687068", "78807c", "7890a8", "ff9440", "102430", "abbey"],
+	"lamphall": ["flag", "74644c", "84745c", "907860", "ffc860", "281808", "candle"],
+	"gorge": ["earth", "606858", "707888", "6c80b8", "a0d0ff", "182c48", "moor"],
+	"peaks": ["earth", "50685c", "687880", "7c98b8", "b0e0ff", "143040", "moor"],
+	"shrine": ["earth", "585c40", "747060", "8878a0", "ff7040", "300c18", "circle"],
+	"summit": ["earth", "484c58", "5c6478", "6878c0", "b0c0ff", "101c48", "moor"],
+	"ashgate": ["flag", "8a807c", "9c908a", "c0a8a0", "ff7830", "501000", "ashfort"],
+	"pyres": ["earth", "8c746c", "8c8280", "c8a090", "ff6820", "681800", "ash"],
+	"river": ["earth", "8c8888", "969696", "b8b4b4", "ff8c38", "481000", "ash"],
+	"ossuary": ["flag", "8c8474", "9c9484", "a09888", "ff9438", "401000", "bonehall"],
+	"court5": ["flag", "7c6c8c", "8c7c9c", "a890c8", "d060ff", "300840", "runehall"],
+	"chains": ["earth", "747480", "808090", "a8a8c8", "ff7038", "441000", "ash"],
+	"ghat": ["earth", "8c6c60", "8c6c64", "c89078", "ff5818", "701800", "shore"],
+	"last": ["flag", "786474", "806878", "b88898", "ff3848", "4c0810", "ash"],
+}
+
+# walls: tall and low cell meshes (name, how many). side: what stands along far walls (chance, model, turned to the wall?, size)
+# floor: things lying about. cover: fills wall tops. forest: trees beyond the walls. fall: what drifts in the air
+const DRESS = {
+	"wild": {"walls": ["cell_rock", 3, "cell_rocklow", 2], "forest": ["pine", "pine_b"], "cover": "pine_b", "fall": "snow",
+		"side": [[0.3, "pine", false, 0.95], [0.45, "runestone", true, 1.0], [0.52, "cairn", false, 1.0], [0.58, "ice", false, 0.8]],
+		"floor": ["drift", "drift_b", "straw", "straw"]},
+	"hall": {"walls": ["cell_log", 2, "cell_loglow", 2],
+		"side": [[0.32, "post", true, 1.0], [0.44, "shields", true, 1.0], [0.54, "banner", true, 1.0], [0.62, "urns", false, 1.0]], "floor": ["slabs"]},
+	"crypt": {"walls": ["cell_wall", 3, "cell_low", 2], "side": [[0.32, "post", true, 1.0], [0.46, "ice", false, 0.8], [0.56, "banner", true, 1.0], [0.62, "urns2", false, 1.0]], "floor": ["slabs", "bones"]},
+	"cave": {"walls": ["cell_rock", 3, "cell_rocklow", 2], "side": [[0.14, "runestone", true, 1.0], [0.32, "ice", false, 0.9], [0.4, "cairn", false, 1.0], [0.5, "shields", true, 1.0], [0.55, "hoard", false, 0.75]], "floor": ["slabs", "slabs2"]},
+	"dunes": {"walls": ["cell_wall", 3, "cell_low", 2], "fall": "sand", "side": [[0.2, "obelisk", true, 1.0], [0.34, "jars", false, 1.0], [0.46, "sarcophagus", true, 0.9], [0.56, "jackalstatue", true, 1.0]], "floor": ["sandheap", "sandheap", "bones"]},
+	"nile": {"walls": ["cell_wall", 3, "cell_low", 2], "fall": "mist", "side": [[0.34, "reeds", false, 1.1], [0.44, "obelisk", true, 0.9], [0.56, "jars", false, 1.0], [0.62, "shiprib", true, 0.9]], "floor": ["sandheap", "reeds"]},
+	"rot": {"walls": ["cell_moss", 3, "cell_mosslow", 2], "fall": "mist", "side": [[0.3, "reeds", false, 1.0], [0.55, "mushrooms", false, 1.8], [0.66, "lotus", false, 0.85]], "floor": ["mushrooms", "straw", "bones"]},
+	"temple": {"walls": ["cell_wall", 3, "cell_low", 2], "side": [[0.36, "lotus", false, 1.0], [0.48, "jackalstatue", true, 1.0], [0.58, "sarcophagus", true, 0.9], [0.66, "jars", false, 1.0]], "floor": ["sandheap", "slabs"]},
+	"vault": {"walls": ["cell_wall", 3, "cell_low", 2], "side": [[0.3, "hoard", false, 0.8], [0.45, "lotus", false, 0.9], [0.56, "jars", false, 1.1], [0.66, "sarcophagus", true, 0.9]], "floor": ["slabs", "slabs2"]},
+	"necro": {"walls": ["cell_wall", 3, "cell_low", 2], "fall": "sand", "side": [[0.24, "sarcophagus", true, 1.0], [0.38, "jars", false, 1.0], [0.48, "jackalstatue", true, 0.9], [0.58, "obelisk", true, 0.8]], "floor": ["bones", "bones2", "sandheap"]},
+	"moor": {"walls": ["cell_moss", 3, "cell_mosslow", 2], "forest": ["tree", "menhir"], "fall": "mist", "side": [[0.22, "menhir", true, 1.0], [0.34, "cross", true, 1.0], [0.44, "tree", false, 0.8], [0.54, "mushrooms", false, 1.4]], "floor": ["straw", "straw", "mushrooms", "tuft"]},
+	"abbey": {"walls": ["cell_wall", 3, "cell_low", 2], "fall": "mist", "side": [[0.3, "cross", true, 1.0], [0.44, "column_b", false, 0.9], [0.54, "candles", false, 1.2], [0.62, "statue", true, 0.95]], "floor": ["slabs", "tuft", "straw"]},
+	"candle": {"walls": ["cell_wall", 3, "cell_low", 2], "side": [[0.45, "candles", false, 1.5], [0.56, "cross", true, 0.9], [0.66, "banner", true, 1.0]], "floor": ["candles", "slabs"]},
+	"circle": {"walls": ["cell_moss", 3, "cell_mosslow", 2], "forest": ["tree", "menhir_b"], "fall": "mist", "side": [[0.5, "menhir", true, 1.1], [0.62, "menhir_b", true, 1.1], [0.7, "candles", false, 1.0]], "floor": ["straw", "bones", "tuft"]},
+	"ashfort": {"walls": ["cell_wall", 3, "cell_low", 2], "fall": "ember", "side": [[0.24, "swords", false, 1.0], [0.36, "banner", true, 1.0], [0.48, "shields", true, 1.0], [0.56, "statue", true, 0.95]], "floor": ["embers", "bones", "slabs"]},
+	"ash": {"walls": ["cell_ash", 3, "cell_ashlow", 2], "forest": ["burnttree", "burnttree"], "fall": "ember", "side": [[0.24, "burnttree", false, 0.8], [0.4, "swords", false, 1.0], [0.5, "shields", true, 1.0]], "floor": ["embers", "embers", "bones"]},
+	"shore": {"walls": ["cell_ash", 3, "cell_ashlow", 2], "forest": ["burnttree", "shiprib"], "fall": "ember", "side": [[0.34, "shiprib", true, 1.0], [0.48, "swords", false, 1.0], [0.58, "burnttree", false, 0.8]], "floor": ["embers", "bones", "bones2"]},
+	"bonehall": {"walls": ["cell_wall", 3, "cell_low", 2], "side": [[0.3, "urns2", false, 1.1], [0.44, "swords", false, 0.9], [0.56, "sarcophagus", true, 0.9], [0.64, "candles", false, 1.2]], "floor": ["bones", "bones2"]},
+	"runehall": {"walls": ["cell_wall", 3, "cell_low", 2], "side": [[0.34, "menhir_b", true, 1.1], [0.48, "candles", false, 1.3], [0.58, "post", true, 1.0], [0.66, "statue", true, 0.95]], "floor": ["slabs", "embers"]},
 }
 
 static func covers(world) -> bool:
@@ -261,9 +323,14 @@ func build(world):
 	add_child(scenery)
 	var look = LOOKS[look_of(world)]
 	dressing = look[6] if look.size() > 6 else ""
+	if look_of(world) == "haveli": dressing = "crypt"
+	var dr: Dictionary = DRESS.get(dressing, {})
 	env.ambient_light_color = Color(look[3])
 	env.ambient_light_energy = 1.45
 	sun.light_color = Color(look[3]).lightened(0.3)
+	var grim = dressing in ["ash", "shore", "ashfort"]  # black things on black ground need more light
+	env.ambient_light_energy = 2.1 if grim else 1.45
+	sun.light_energy = 2.5 if grim else 1.8
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(world.grid)
 	# ground, only where one can walk
@@ -325,9 +392,8 @@ void fragment(){
 				and (_floor(x, y - 1, world) or _floor(x, y - 2, world)) and (_floor(x, y + 1, world) or _floor(x, y + 2, world))
 			var front = _floor(x - 1, y, world) or _floor(x, y - 1, world) or _floor(x - 1, y - 1, world)
 			var low = front or inside
-			var n = "cell_low%d" % rng.randi_range(0, 1) if low else "cell_wall%d" % rng.randi_range(0, 2)
-			if dressing in ["wild", "cave"]: n = "cell_rocklow%d" % rng.randi_range(0, 1) if low else "cell_rock%d" % rng.randi_range(0, 2)
-			elif dressing == "hall" and look_of(world) != "haveli": n = "cell_loglow%d" % rng.randi_range(0, 1) if low else "cell_log%d" % rng.randi_range(0, 1)
+			var w = dr.get("walls", ["cell_wall", 3, "cell_low", 2])
+			var n = w[2] + str(rng.randi_range(0, w[3] - 1)) if low else w[0] + str(rng.randi_range(0, w[1] - 1))
 			if inside: cover.append(Vector2i(x, y))
 			var t = Transform3D(Basis(Vector3.UP, rng.randi_range(0, 3) * PI * 0.5), at(Vector2(x + 0.5, y + 0.5)))
 			if not lists.has(n): lists[n] = []
@@ -348,13 +414,11 @@ void fragment(){
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			scenery.add_child(mmi)
-	if dressing == "wild": _forest(world, rng)
+	if dr.has("forest"): _forest(world, rng, dr.forest)
 	for c in cover:
-		if dressing == "wild":
-			if (c.x + c.y) % 3 == 0: _place("pine_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.25), rng.randf() * TAU, rng.randf_range(0.7, 0.95))
-		elif dressing != "":
-			pass
-		elif (c.x + c.y) % 2 == 0: _place("column_c" if (c.x % 4) < 2 else "column_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.45), rng.randf() * TAU, 0.85)
+		if dr.has("cover"):
+			if (c.x + c.y) % 3 == 0: _place(dr.cover, at(Vector2(c) + Vector2(0.5, 0.5), 0.25), rng.randf() * TAU, rng.randf_range(0.7, 0.95))
+		elif dressing == "" and (c.x + c.y) % 2 == 0: _place("column_c" if (c.x % 4) < 2 else "column_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.45), rng.randf() * TAU, 0.85)
 	var fire = Color(look[4])
 	var free = func(p: Vector2): return not world.solid(p)
 	for ri in world.rooms.size():
@@ -370,7 +434,7 @@ void fragment(){
 			if world.solid(q) and free.call(q + Vector2(0, 1.0)):
 				var pick = rng.randf()
 				var stand = at(Vector2(x, r.position.y + 0.3))
-				if dressing != "": _north(look_of(world), rng, stand, 0.0)
+				if dressing != "": _north(dr, rng, stand, 0.0)
 				elif pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_b", stand, rng.randf() * TAU, 0.9)
 				elif pick < 0.42: _place("banner", at(Vector2(x, r.position.y + 0.12)), 0.0)
 				elif pick < 0.52: _place("urns" if rng.randf() < 0.5 else "urns2", stand, rng.randf() * TAU)
@@ -381,7 +445,7 @@ void fragment(){
 			if world.solid(q) and free.call(q + Vector2(1.0, 0)):
 				var pick = rng.randf()
 				var stand = at(Vector2(r.position.x + 0.3, y))
-				if dressing != "": _north(look_of(world), rng, stand, PI * 0.5)
+				if dressing != "": _north(dr, rng, stand, PI * 0.5)
 				elif pick < 0.3: _place("column" if rng.randf() < 0.55 else "column_c", stand, rng.randf() * TAU, 0.9)
 				elif pick < 0.42: _place("banner", at(Vector2(r.position.x + 0.12, y)), PI * 0.5)
 				elif pick < 0.5: _place("statue", stand, PI * 0.35, 0.95)
@@ -395,9 +459,8 @@ void fragment(){
 			var pick = rng.randf()
 			var yaw = rng.randf() * TAU
 			if dressing != "" and pick < 0.75:
-				if dressing == "wild":
-					_place(["drift", "drift_b", "straw", "straw"][rng.randi_range(0, 3)], at(q), yaw, rng.randf_range(0.6, 1.1))
-				elif pick < 0.3: _place("slabs" if rng.randf() < 0.5 else "slabs2", at(q), yaw)
+				if pick < (0.75 if dressing in ["wild", "moor"] else 0.3):
+					_place(dr.floor[rng.randi_range(0, dr.floor.size() - 1)], at(q), yaw, rng.randf_range(0.6, 1.0))
 			elif pick < 0.45: _place("slabs" if rng.randf() < 0.5 else "slabs2", at(q), yaw)
 			elif pick < 0.75: _place("tuft", at(q), yaw, rng.randf_range(0.5, 1.0))
 			elif pick < 0.84 and not world.is_town: _place("bones" if rng.randf() < 0.5 else "bones2", at(q), yaw, 0.8)
@@ -406,12 +469,20 @@ void fragment(){
 				_place("rubble" if rng.randf() < 0.5 else "rubble2", at(edge), yaw, 0.75)
 		if not world.is_town and ri == world.rooms.size() - 1:  # the lair
 			var head = at(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 1.2))
-			if look_of(world) == "well": _place("well", head, 0.0, 1.25)
-			elif look_of(world) == "court":
-				for k in [-1.6, 0.0, 1.6]: _place("hoard", head + Vector3(k, 0, 0.1 * abs(k)), rng.randf() * TAU, 1.3 if k == 0.0 else 1.0)
-			else: _place("altar", head, 0.0)
+			match look_of(world):
+				"well": _place("well", head, 0.0, 1.25)
+				"court", "grotto":
+					for k in [-1.6, 0.0, 1.6]: _place("hoard", head + Vector3(k, 0, 0.1 * abs(k)), rng.randf() * TAU, 1.3 if k == 0.0 else 1.0)
+				"throne", "sanctum":
+					_place("sarcophagus", head, 0.0, 1.3)
+					for k in [-1.7, 1.7]: _place("jackalstatue", head + Vector3(k, 0, 0.3), 0.0, 1.2)
+				"shrine", "summit":
+					for i in 5: _place("menhir" if i % 2 else "menhir_b", head + Vector3((i - 2) * 1.3, 0, 0.14 * (i - 2) * (i - 2)), (i - 2) * -0.25, 1.2)
+				"chains", "last":
+					for k in [-1.4, 0.0, 1.4]: _place("swords", head + Vector3(k, 0, 0.2), rng.randf() * TAU, 1.4)
+				_: _place("altar", head, 0.0)
 			for i in [-1, 1]: _brazier(at(Vector2(r.position.x + r.size.x * 0.5 + i * 2.6, r.position.y + 1.4)), fire)
-	if dressing == "wild": _snowfall()
+	if dr.has("fall"): _weather(dr.fall)
 	if world.is_town:
 		_brazier(at(Vector2(10, 10)), fire)
 		_place("altar", at(Vector2(10, 4.2)), 0.0)
@@ -425,34 +496,23 @@ void fragment(){
 		_brazier(at(Vector2(14.9, 12)), Color("ff5030"))
 		_place("rubble", at(Vector2(5.0, 12.6)), 0.0)
 
-# something standing along a far wall of a northern place
-func _north(id: String, rng: RandomNumberGenerator, stand: Vector3, yaw: float):
+# something standing along a far wall
+func _north(dr: Dictionary, rng: RandomNumberGenerator, stand: Vector3, yaw: float):
 	var pick = rng.randf()
-	var turn = rng.randf() * TAU
-	if dressing == "wild":
-		if pick < 0.3: _place("pine" if rng.randf() < 0.6 else "pine_b", stand, turn, rng.randf_range(0.8, 1.05))
-		elif pick < 0.45: _place("runestone" if rng.randf() < 0.5 else "runestone_b", stand, yaw + rng.randf_range(-0.3, 0.3))
-		elif pick < 0.52: _place("cairn", stand, turn)
-		elif pick < 0.58: _place("ice", stand, turn, rng.randf_range(0.6, 0.9))
-	elif dressing == "hall":
-		if pick < 0.32: _place("post", stand, yaw)
-		elif pick < 0.44: _place("shields", stand, yaw)
-		elif pick < 0.54: _place("banner", stand - Vector3(sin(yaw), 0, cos(yaw)) * 0.2, yaw)
-		elif pick < 0.62: _place("urns" if rng.randf() < 0.5 else "urns2", stand, turn)
-		elif pick < 0.68 and id == "haveli": _place("ice", stand, turn, 0.8)
-	else:
-		if id == "court" and pick < 0.3: _place("hoard", stand, turn, rng.randf_range(0.6, 0.9))
-		elif pick < 0.42: _place("runestone" if rng.randf() < 0.5 else "runestone_b", stand, yaw)
-		elif pick < 0.54: _place("ice", stand, turn, rng.randf_range(0.6, 1.0))
-		elif pick < 0.62: _place("cairn", stand, turn)
-		elif pick < 0.7: _place("shields", stand, yaw)
+	for e in dr.side:
+		if pick < e[0]:
+			var n = e[1]
+			if n == "pine" and rng.randf() > 0.6: n = "pine_b"
+			if n == "runestone" and rng.randf() > 0.5: n = "runestone_b"
+			_place(n, stand, yaw + rng.randf_range(-0.2, 0.2) if e[2] else rng.randf() * TAU, e[3] * rng.randf_range(0.9, 1.08))
+			return
 
-# pines on the high ground beyond the cliffs, never where they would hide the path
-func _forest(world, rng: RandomNumberGenerator):
-	var lists := {"pine": [], "pine_b": []}
+# trees or stones on the high ground beyond the walls, never where they would hide the path
+func _forest(world, rng: RandomNumberGenerator, kinds: Array):
+	var lists := [[], []]
 	for y in range(-3, world.H + 3):
 		for x in range(-3, world.W + 3):
-			if rng.randf() > 0.16: continue
+			if rng.randf() > 0.13: continue
 			var ok = true
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
@@ -463,46 +523,62 @@ func _forest(world, rng: RandomNumberGenerator):
 				if _floor(x - d, y - d, world) or _floor(x - d, y - d + 1, world) or _floor(x - d + 1, y - d, world): ok = false
 				if _floor(x - d, y, world) or _floor(x, y - d, world) or _floor(x + d, y, world) or _floor(x, y + d, world): close = true
 			if not ok or not close: continue
-			var basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.75, 1.15))
-			lists["pine" if rng.randf() < 0.6 else "pine_b"].append(Transform3D(basis, at(Vector2(x + rng.randf(), y + rng.randf()), 0.5)))
-	for n in lists:
+			var basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.05))
+			lists[0 if rng.randf() < 0.6 else 1].append(Transform3D(basis, at(Vector2(x + rng.randf(), y + rng.randf()), 0.5)))
+	for k in 2:
 		var chunks := {}
-		for t in lists[n]:
+		for t in lists[k]:
 			var key = Vector2i(floori(t.origin.x / 14.0), floori(t.origin.z / 14.0))
 			if not chunks.has(key): chunks[key] = []
 			chunks[key].append(t)
 		for key in chunks:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = prop_mesh(n)
+			mm.mesh = prop_mesh(kinds[k])
 			mm.instance_count = chunks[key].size()
 			for i in chunks[key].size(): mm.set_instance_transform(i, chunks[key][i])
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			scenery.add_child(mmi)
 
-func _snowfall():
+# what drifts in the air: [size, colour, how many, direction, speed, height]
+const WEATHER = {"snow": [0.045, "d8e6ff", 600, Vector3(0.3, -1, 0.1), 1.5, 6.0], "sand": [0.025, "d8b878", 350, Vector3(1, -0.12, 0.4), 3.5, 1.6],
+	"ember": [0.035, "ff7a20", 260, Vector3(0.2, 1, 0.1), 0.7, 0.4], "mist": [1.6, "a8c0c810", 70, Vector3(1, 0, 0.3), 0.35, 0.7]}
+
+func _weather(kind: String):
+	var k = WEATHER[kind]
 	snow = CPUParticles3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.045, 0.045)
+	q.size = Vector2(k[0], k[0] * (0.45 if kind == "mist" else 1.0))
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.albedo_color = Color(0.85, 0.9, 1.0)
+	m.albedo_color = Color(k[1])
+	if kind == "mist":  # a soft round puff
+		var g := GradientTexture2D.new()
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.5)
+		g.fill_to = Vector2(0.5, 0.0)
+		g.gradient = Gradient.new()
+		g.gradient.set_color(0, Color(1, 1, 1, 1))
+		g.gradient.set_color(1, Color(1, 1, 1, 0))
+		m.albedo_texture = g
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	q.material = m
 	snow.mesh = q
-	snow.amount = 600
+	snow.amount = k[2]
 	snow.lifetime = 5.0
 	snow.preprocess = 5.0
 	snow.local_coords = false
 	snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	snow.emission_box_extents = Vector3(14, 0.5, 14)
-	snow.direction = Vector3(0.3, -1, 0.1)
+	snow.direction = k[3]
 	snow.spread = 8.0
 	snow.gravity = Vector3.ZERO
-	snow.initial_velocity_min = 1.1
-	snow.initial_velocity_max = 1.8
+	snow.initial_velocity_min = k[4] * 0.7
+	snow.initial_velocity_max = k[4] * 1.2
 	snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	snow.set_meta("height", k[5])
 	scenery.add_child(snow)
 
 # ------------------------------------------------------------------ immediate shapes
@@ -647,12 +723,15 @@ func _enemy(e, world, dt):
 	var key = "e%d" % e.id
 	var def = BOSS_MODELS.get(e.type) if e.boss else FOES.get(e.type)
 	if def == null: def = NORSE_BOSSES.get(e.type) if e.boss else NORSE_FOES.get(e.type)
+	if def == null: def = MYTH_BOSSES.get(e.type) if e.boss else MYTH_FOES.get(e.type)
 	if def == null: def = FOES.wretch
 	var base_r = D.BOSSES[e.type].r if e.boss else D.MONSTERS[e.type].r
 	var s = def[2] * clamp(e.r / base_r, 0.8, 1.45)
 	var fresh = not actors.has(key)
 	var a = _actor(key, def[0], def[1], s)
 	if fresh and def[1] == Actor.HUMAN:
+		for w in (MYTH_BOSS_ARMS if e.boss else MYTH_ARMS).get(e.type, []):
+			a.equip(w[0], "grip_" + w[1], WEAPON_UP.get(w[0].substr(2), Vector3(0, 1, 0.1)) if w[0] != "w_scythe" else WEAPON_UP.staff, w[2])
 		match e.type:
 			"skeleton": a.equip("w_bow", "grip_l", WEAPON_UP.bow)
 			"brute", "glutton": a.equip("w_club", "grip_r", WEAPON_UP.mace, 1.25)
@@ -697,6 +776,7 @@ func _enemy(e, world, dt):
 		lamp(at(e.pos, bob), Color(0.6, 0.4, 1.0), 1.6, 4.0)
 		a.height = 1.6
 	else:
+		if def[0] in FLYERS: lift += 0.45 + sin(world.time * 3.0 + e.id) * 0.12
 		a.drive(dt, at(e.pos, lift), face, world.time)
 	var tint: Material = null
 	if e.flash > 0.0: tint = _overlay("flash", Color(0.55, 0.5, 0.45, 0.5))
@@ -744,7 +824,7 @@ func sync(world, dt: float, shake: float):
 	if shake > 0: camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.6
 	lantern.position = focus + Vector3(0.6, 2.4, 1.6)
 	if snow:
-		snow.position = focus + Vector3(0, 6.0, 0)
+		snow.position = focus + Vector3(0, snow.get_meta("height"), 0)
 		snow.visible = quality > 0
 	for k in pool: pool[k][1] = 0
 	# firelight: every fire flickers, only the closest throw shadows

@@ -248,10 +248,13 @@ func _beast(time: float, moving: bool):
 			var w = sin(phase * 3.0 + i * 2.1) * 0.25 * go
 			_part("leg_l%d" % i, Vector3(0, w, max(0.0, w) * 0.8))
 			_part("leg_r%d" % i, Vector3(0, w, min(0.0, w) * 0.8))
+		_part("tail", Vector3(0.7 * bite, sin(time * 2.0) * 0.1, 0))  # a scorpion's sting
 	else:
 		_part("leg_fl", Vector3(s * 0.6 * go - bite * 0.5, 0, 0)); _part("leg_br", Vector3(s * 0.6 * go, 0, 0))
 		_part("leg_fr", Vector3(-s * 0.6 * go - bite * 0.5, 0, 0)); _part("leg_bl", Vector3(-s * 0.6 * go, 0, 0))
-		var flap = sin(time * 2.2) * 0.14 + bite * 0.6
+		# birds beat their wings; a dragon only stirs them
+		var bird = parts.has("wing_l") and not parts.has("leg_fl")
+		var flap = sin(time * 9.0 + phase) * 0.45 + bite * 0.5 if bird else sin(time * 2.2) * 0.14 + bite * 0.6
 		_part("wing_l", Vector3(0, 0, flap))
 		_part("wing_r", Vector3(0, 0, -flap))
 		_part("tail", Vector3(sin(time * 3.0) * 0.12, sin(time * 2.0) * 0.3, 0))

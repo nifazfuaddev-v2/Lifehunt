@@ -1,10 +1,25 @@
-LIFEHUNT  -  Overhaul, part 3
+LIFEHUNT  -  Overhaul, part 4
 
 PLAY (Windows 10/11, 64-bit)
-  Extract BOTH downloads into the same folder (Lifehunt.exe and
-  Lifehunt.pck must sit side by side), then double-click Lifehunt.exe.
+  Extract ALL FOUR game downloads into the same folder, so that these sit
+  side by side: Lifehunt.exe, Lifehunt.pck, Lifehunt-Models1.pck and
+  Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OVERHAUL, PART 4: THE LAST THREE ACTS
+  Act 3          The Duat: Egyptian tombs, sand and serpents.
+  Act 4          The Otherworld: Celtic moors, ruins and standing stones.
+  Act 5          Ragnarok: ash, fire and the dead fleet.
+                 All 24 areas are in 3D, with 18 new monster types and 24 new
+                 bosses. The old Bengali theme is gone from the game.
+  Your save      Old progress, items, trophies and Hearts carry over under
+                 their new names. Boss attacks are unchanged.
+  WHAT TO CHECK
+    Whether dark enemies are easy to see in Act 5.
+    Anything that looks too big or too small, or floats.
+    FPS and loading time in each act.
+  Still to come: music and sound.
 
 OVERHAUL, PART 3: THE FROZEN NORTH
   New Act 2      All 8 areas rebuilt in 3D: frozen fjord, longhall, barrow,
@@ -20,7 +35,6 @@ OVERHAUL, PART 3: THE FROZEN NORTH
     FPS in the snow areas (the pines and falling snow are new).
     Anything hidden behind trees, cliffs or palisades.
     Monsters that are hard to tell apart.
-  Still to come: Acts 3 to 5, music and sound.
 
 OVERHAUL, PART 2: THE NEW INTERFACE
   Icons          Skills, items, stats and menus are pictures now. Rest the
@@ -41,7 +55,7 @@ OVERHAUL, PART 2: THE NEW INTERFACE
 OVERHAUL, PART 1: THE UNDERWORLD
   New art        The village and Act 1 are now in 3D: new heroes, monsters,
                  bosses and Greek underworld maps, with animations.
-                 Acts 3 to 5 still use the old 2D art and names.
+                 Later parts rebuilt the other acts.
   Sprint         Hold Shift. The green bar above the skills is your stamina.
   Solid bodies   No more walking through villagers, monsters or bosses.
   No touch harm  Only attacks hurt. Watch for the red arc or circle.

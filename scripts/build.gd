@@ -60,12 +60,12 @@ const TREES = {
 		{"name": "Breaker of Earth", "tiers": [[["Wide Stance", {"area": 12}]], [["Dense Bone", {"str": 20}]], [["Magma Vein", {"ignite": 40, "dmg_fire": 25}], ["Stone Fist", {"inc_dmg": 40}]], [["Great Swing", {"area": 15}]], [["Quake", {"aftershock": 1}], ["Giant", {"boss_more": 35}]]]},
 	],
 	"strider": [
-		{"name": "Way of the Tiger", "tiers": [[["Keen Eye", {"crit": 6}]], [["Blood Trail", {"inc_dmg": 25}]], [["Fang", {"crit_multi": 45}], ["Pounce", {"vs_full": 40}]], [["Sinew", {"speed": 10}]], [["Heart-Seeker", {"crit": 10, "crit_multi": 40}], ["Ruthless", {"dmg_more": 25}]]]},
+		{"name": "Way of the Wolf", "tiers": [[["Keen Eye", {"crit": 6}]], [["Blood Trail", {"inc_dmg": 25}]], [["Fang", {"crit_multi": 45}], ["Pounce", {"vs_full": 40}]], [["Sinew", {"speed": 10}]], [["Heart-Seeker", {"crit": 10, "crit_multi": 40}], ["Ruthless", {"dmg_more": 25}]]]},
 		{"name": "Way of the Wind", "tiers": [[["Light Step", {"move": 8}]], [["Quick Draw", {"speed": 8}]], [["Feather", {"evade": 12}], ["Long Sight", {"far": 30}]], [["Second Quiver", {"pierce": 1}]], [["Arrow Storm", {"proj_add": 2}], ["Ghost Step", {"evade": 15, "dodge_cdr": 30}]]]},
 		{"name": "Way of the Snare", "tiers": [[["Nimble Fingers", {"cdr": 8}]], [["Sharp Bone", {"deploy_dmg": 30}]], [["Shrapnel", {"explode": 8}], ["Venom Tips", {"poison": 40}]], [["Wide Jaws", {"area": 20}]], [["Twin Snare", {"extra_deploy": 1}], ["Patient Hunter", {"deploy_dmg": 60, "cdr": 10}]]]},
 	],
 	"arcanist": [
-		{"name": "Flame of the Ghat", "tiers": [[["Ember", {"dmg_fire": 25}]], [["Kindle", {"ignite": 25}]], [["Pyre", {"dot": 40}], ["Flare", {"area": 20}]], [["Heat", {"inc_elem": 30}]], [["Cremation", {"explode": 10}], ["White Fire", {"elem_more": 25}]]]},
+		{"name": "Flame of the Pyre", "tiers": [[["Ember", {"dmg_fire": 25}]], [["Kindle", {"ignite": 25}]], [["Pyre", {"dot": 40}], ["Flare", {"area": 20}]], [["Heat", {"inc_elem": 30}]], [["Cremation", {"explode": 10}], ["White Fire", {"elem_more": 25}]]]},
 		{"name": "River Frost", "tiers": [[["Cool Mind", {"mana_pct": 25}]], [["Mist", {"mregen": 4}]], [["Numbing", {"chill": 40}], ["Ice Skin", {"less_taken": 8}]], [["Still Water", {"int": 25}]], [["Winter", {"freeze_chance": 8, "vs_chilled": 25}], ["Deep River", {"mana_pct": 30, "cdr": 15}]]]},
 		{"name": "Storm Bones", "tiers": [[["Spark", {"dmg_light": 25}]], [["Quick Wit", {"speed": 8}]], [["Static", {"shock": 30}], ["Precision", {"crit": 8}]], [["Charged", {"inc_elem": 30}]], [["Forked", {"chain_add": 2, "proj_add": 1}], ["Thunderhead", {"storm": 0.6}]]]},
 	],

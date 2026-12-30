@@ -39,7 +39,21 @@ var send_timer = 0.0
 var autosave = 0.0
 var headless_test = false
 
+# the character models ship in two packs of their own, beside the program
+const MODEL_PACKS = ["Lifehunt-Models1.pck", "Lifehunt-Models2.pck"]
+
+func load_model_packs():
+	if not OS.has_feature("template"): return  # in the editor the models are in the project
+	var missing := []
+	for n in MODEL_PACKS:
+		var path = OS.get_executable_path().get_base_dir().path_join(n)
+		if not FileAccess.file_exists(path) or not ProjectSettings.load_resource_pack(path): missing.append(n)
+	if missing:
+		OS.alert("Missing next to Lifehunt.exe:\n%s\n\nExtract every download into the same folder." % "\n".join(missing), "Lifehunt")
+		get_tree().quit()
+
 func _ready():
+	load_model_packs()
 	randomize()
 	Hero.import_old_saves()
 	view = View.new(); add_child(view)
