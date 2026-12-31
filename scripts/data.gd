@@ -119,21 +119,6 @@ const AFFIXES = {
 	"rarity": ["%d%% increased item rarity", 8, 18, 0.5, ["helm", "boots", "amulet", "ring"]],
 }
 
-const UNIQUES = [
-	{"name": "Boatman's Oath", "slot": "weapon", "type": "sword", "stats": {"inc_dmg": 60, "res_cold": 30, "life": 30}, "flavor": "It still smells of brine."},
-	{"name": "Gravedigger", "slot": "weapon", "type": "axe", "stats": {"inc_dmg": 90, "leech": 3, "speed": -10}, "flavor": "Every hole needs filling."},
-	{"name": "The Long Silence", "slot": "weapon", "type": "bow", "stats": {"inc_dmg": 45, "crit": 20, "speed": 10}, "flavor": "No one hears the second arrow."},
-	{"name": "Cinder Tongue", "slot": "weapon", "type": "wand", "stats": {"inc_elem": 75, "speed": 18, "res_fire": 25}, "flavor": "It whispers. It burns."},
-	{"name": "Bellringer", "slot": "weapon", "type": "mace", "stats": {"inc_dmg": 100, "str": 20}, "flavor": "The temple bell's clapper."},
-	{"name": "Widow's Needle", "slot": "weapon", "type": "dagger", "stats": {"inc_dmg": 50, "crit": 25, "dex": 18}, "flavor": "Small wound, long funeral."},
-	{"name": "Crown of the Tide", "slot": "helm", "type": "helm", "stats": {"life": 45, "mana": 40, "res_cold": 30, "rarity": 25}, "flavor": "Heavy with water that never drains."},
-	{"name": "Barrowplate", "slot": "body", "type": "body", "stats": {"armor": 90, "life": 70, "move": -5, "res_chaos": 20}, "flavor": "Its last owner is still a bit inside."},
-	{"name": "Leechfingers", "slot": "gloves", "type": "gloves", "stats": {"leech": 5, "speed": 12, "life": 20}, "flavor": "They drink for you."},
-	{"name": "Reedrunners", "slot": "boots", "type": "boots", "stats": {"move": 28, "dex": 12, "res_light": 20}, "flavor": "Never sink, never stop."},
-	{"name": "Hangman's Cord", "slot": "belt", "type": "belt", "stats": {"life": 50, "str": 15, "regen": 6}, "flavor": "The headless one still looks for it."},
-	{"name": "Cyclops Loop", "slot": "ring", "type": "ring", "stats": {"leech": 2, "life": 35, "rarity": 30}, "flavor": "Always hungry."},
-	{"name": "Eye of Nishi", "slot": "amulet", "type": "amulet", "stats": {"inc_elem": 40, "int": 20, "mregen": 6}, "flavor": "It does not blink."},
-]
 
 # ai: melee, ranged, charger, bomber, brute, leaper (jumps onto you), caster (marks the ground),
 #     summoner (calls adders), healer (mends the others)

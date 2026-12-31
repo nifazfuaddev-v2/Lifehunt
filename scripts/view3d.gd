@@ -521,7 +521,7 @@ func _flush_batch():
 
 # waypoints, checkpoints and chests
 const PROP_MODELS = {"waypoint": ["waypoint", "waypoint"], "checkpoint": ["checkpoint", "checkpoint"],
-	"chest": ["chest_shut", "chest_open"], "rare_chest": ["rare_chest_shut", "rare_chest_open"]}
+	"chest": ["chest_shut", "chest_open"], "rare_chest": ["rare_chest_shut", "rare_chest_open"], "vault_chest": ["rare_chest_shut", "rare_chest_open"]}
 var stands := {}  # prop index -> node
 
 func _stand(i: int, l: Dictionary, world):
@@ -530,7 +530,7 @@ func _stand(i: int, l: Dictionary, world):
 	if not stands.has(i):
 		var mi := MeshInstance3D.new()
 		mi.position = at(l.pos)
-		if l.kind.ends_with("chest"): mi.scale = Vector3.ONE * (1.25 if l.kind == "rare_chest" else 1.0)
+		if l.kind.ends_with("chest"): mi.scale = Vector3.ONE * {"chest": 1.0, "rare_chest": 1.25, "vault_chest": 1.55}[l.kind]
 		scenery.add_child(mi)
 		stands[i] = mi
 	var node = stands[i]
@@ -541,6 +541,11 @@ func _stand(i: int, l: Dictionary, world):
 	if not near: return
 	var t = world.time
 	match l.kind:
+		"vault_chest":
+			if not l.used:
+				mark(l.pos, 1.4 + 0.06 * sin(t * 2.5), Color(0.7, 0.4, 1.0, 0.6), 0.86)
+				orb(at(l.pos, 2.0 + sin(t * 2) * 0.12), 0.16, Color(0.65, 0.3, 1.0), 2.0)
+				lamp(at(l.pos, 1.8), Color(0.7, 0.45, 1.0), 2.4, 6.0)
 		"waypoint":
 			mark(l.pos, 1.3 + 0.05 * sin(t * 2), Color(0.3, 0.7, 1.0, 0.6), 0.85)
 			orb(at(l.pos, 1.9 + sin(t * 2) * 0.12), 0.18, Color(0.2, 0.55, 1.0), 1.8)

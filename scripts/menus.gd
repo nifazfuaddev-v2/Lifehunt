@@ -11,6 +11,7 @@ const BAL = preload("res://scripts/balance.gd")
 const H = preload("res://scripts/hunt.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Hubs = preload("res://scripts/hubs.gd")
+const Q = preload("res://scripts/quests.gd")
 const U = preload("res://scripts/ui.gd")
 
 const HERO_TABS = [["inventory", "m_bag", "Bag", "I"], ["hearts", "m_hearts", "Hearts", "H"], ["tree", "m_tree", "Tree", "P"], ["awaken", "m_awaken", "Awaken", "U"]]
@@ -594,6 +595,12 @@ func open_awaken():
 				"foot": "Locked" if limit == 0 else ("Switch paths in a hub" if locked else ("Click to return" if taken else "Click to take"))})
 
 # ---------- travel ----------
+func _relic_lines(id):
+	var out = []
+	if Q.from("boss", id) != "": out.append([U.icon("m_relic"), "Boss: " + Q.from("boss", id), Hero.RARITY_COLORS[3]])
+	if Q.VAULTS.has(id): out.append([U.icon("m_chest_rare"), "Reliquary: " + Q.from("vault", id), Color(0.75, 0.55, 1.0)])
+	return out
+
 func open_waypoint(tab = -1):
 	var v = _start("waypoint", "Travel", "m_map")
 	if tab >= 0: act_tab = tab
@@ -626,7 +633,7 @@ func open_waypoint(tab = -1):
 		if open:
 			t.badge = str(a.level)
 			t.set_card({"title": a.name, "sub": "Area level %d" % a.level,
-				"lines": [[U.icon("m_skull"), D.BOSSES[a.boss].name + ("  (slain)" if done else ""), U.GOOD if done else Color(1.0, 0.75, 0.5)]]})
+				"lines": [[U.icon("m_skull"), D.BOSSES[a.boss].name + ("  (slain)" if done else ""), U.GOOD if done else Color(1.0, 0.75, 0.5)]] + _relic_lines(id)})
 
 # ---------- bag ----------
 const DOLL = ["charm1", "helm", "amulet", "weapon", "body", "offhand", "gloves", "belt", "ring1", "charm2", "boots", "ring2", "", "charm3", ""]
@@ -794,6 +801,110 @@ func open_vendor(tab = ""):
 		if game.buyback.is_empty(): _text(v, "Nothing sold yet", U.FAINT)
 	if person != null: _button(v, "m_talk", "Talk", open_talk.bind(person), 160).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
+# ---------- quests ----------
+var quest_tab = -1  # act shown in the log; 5 is the list of relics
+var quest_open = ""
+
+func _reward_row(parent, q):
+	var pay = Q.pay(q)
+	var row = _row(parent, 18)
+	row.add_child(U.chip(U.icon("m_coins"), str(pay.gold), U.GOLD, "Gold"))
+	row.add_child(U.chip(U.icon("m_star"), str(pay.xp), Color(0.7, 0.9, 1.0), "Experience"))
+	if pay.unique == "":
+		row.add_child(U.chip(U.icon("m_bag"), "Rare item", Hero.RARITY_COLORS[2], "Reward"))
+	else:
+		var t = _item_tile(row, Hero.unique_item(pay.unique, pay.ilvl), null, 46)
+		t.set_card(_item_card(Hero.unique_item(pay.unique, pay.ilvl), true))
+
+# one quest, at the person who gives it
+func open_quest(id, person):
+	var q = Q.quest(id)
+	var st = Q.state(game.hero, q)
+	var v = _start("talk", q.title, "m_quest", 0.45)
+	_text(v, person.name, U.FAINT, 15)
+	_text(v, q.thanks if st == "ready" else q.ask, U.INK, 19, "body", 520).custom_minimum_size.y = 60
+	_text(v, Q.goal_text(q) + ("" if q.need == 1 or st == "new" else "   %d/%d" % [Q.count(game.hero, q), q.need]), U.GOLD, 16, "body", 520)
+	_reward_row(v, q)
+	var row = _row(v, 16)
+	if st == "new":
+		_button(row, "m_check", "Accept", func():
+			game.accept_quest(id)
+			open_talk(person), 180)
+	elif st == "ready":
+		var full = game.hero.bag.size() >= Hero.BAG_SIZE
+		var b = _button(row, "m_check", "Bag is full" if full else "Claim reward", func():
+			if game.claim_quest(id): open_talk(person, q.thanks), 200)
+		b.disabled = full
+	_button(row, "m_exit", "Back", open_talk.bind(person), 140)
+
+func open_quests(tab = -1, show = ""):
+	var here = game.world.area_id
+	if tab >= 0: quest_tab = tab
+	if quest_tab < 0:
+		quest_tab = 0
+		for i in D.ACTS.size():
+			if here in D.ACTS[i].areas or here == Hubs.IDS[i]: quest_tab = i
+	quest_open = show
+	var v = _start("quests", "Quest Log", "m_quest")
+	var h = game.hero
+	var tabs = _row(v, 8)
+	for i in 6:
+		var t = _tile(tabs, "m_quest" if i < 5 else "m_relic", "Act " + ROMAN[i] if i < 5 else "Relics", open_quests.bind(i), 36, 66)
+		t.selected = i == quest_tab
+	if quest_tab == 5:
+		_relics(v)
+		return
+	var columns = _row(v, 18)
+	var list = _col(columns, 5)
+	list.custom_minimum_size = Vector2(320, 300)
+	var first = ""
+	var shown = []
+	for q in Q.all():
+		if q.act != quest_tab: continue
+		var st = Q.state(h, q)
+		if st == "locked": continue
+		shown.append(q.id)
+		if first == "" and st in ["ready", "on"]: first = q.id
+	if quest_open == "": quest_open = first if first != "" else (shown[0] if shown else "")
+	for id in shown:
+		var q = Q.quest(id)
+		var st = Q.state(h, q)
+		var mark = {"new": "!", "on": "", "ready": "?", "paid": ""}[st]
+		var b = _button(list, "m_check" if st == "paid" else ("m_star" if q.main else "m_quest"), q.title + ("  " + mark if mark != "" else ""), open_quests.bind(-1, id), 320)
+		b.add_theme_color_override("font_color", {"new": Color(1.0, 0.82, 0.3), "on": U.INK, "ready": Color(0.55, 1.0, 0.55), "paid": U.FAINT}[st])
+		if id == quest_open: b.add_theme_color_override("font_color", U.GOLD)
+	if shown.is_empty(): _text(list, "This act is not open yet", U.FAINT)
+	var side = _col(columns, 10)
+	side.custom_minimum_size.x = 360
+	if quest_open == "": return
+	var q = Q.quest(quest_open)
+	var st = Q.state(h, q)
+	_text(side, q.title, U.GOLD, 22, "title")
+	_text(side, "Main quest" if q.main else "Side quest", U.FAINT, 14)
+	_text(side, Q.goal_text(q), U.INK, 17, "body", 360)
+	var who = "?"
+	for p in Hubs.people(Hubs.IDS[q.act]):
+		if p.id == q.giver: who = p.name
+	var status = {"new": "Ask %s in %s", "on": "For %s in %s", "ready": "Hand in to %s in %s", "paid": "Done for %s in %s"}[st] % [who, Hubs.NAMES[q.act]]
+	if st == "on" and q.need > 1: status = "%d / %d    " % [Q.count(h, q), q.need] + status
+	_text(side, status, Color(0.55, 1.0, 0.55) if st == "ready" else U.FAINT, 15, "body", 360)
+	if st != "paid": _reward_row(side, q)
+
+# every unique and where it comes from
+func _relics(v):
+	_text(v, "Every unique has one home. Hover to see it.", U.FAINT, 15)
+	var grid = _grid(v, 9, 8)
+	var mine = {}
+	for it in game.hero.bag + game.hero.gear.values():
+		if it.rarity == 3: mine[it.name] = true
+	for u in Q.UNIQUES:
+		var lv = D.AREAS[u[6]].level + 1 if u[5] != "quest" else Q.pay(Q.quest(u[6])).ilvl
+		var item = Hero.unique_item(u[0], lv)
+		var t = _item_tile(grid, item, null, 50)
+		var card = _item_card(item, false, Q.source_text(u))
+		t.set_card(card)
+		if mine.has(u[0]): t.badge = "*"
+
 # ---------- talking ----------
 func open_talk(person, said = ""):
 	if person == null: return
@@ -810,6 +921,12 @@ func open_talk(person, said = ""):
 	for t in topics:
 		var b = _button(list, "m_talk", t[0], open_talk.bind(person, t[1]), 250)
 		b.disabled = said == t[1]
+	for q in Q.all():
+		if q.act != Hubs.act(game.world.area_id) or q.giver != person.id: continue
+		var st = Q.state(game.hero, q)
+		if st in ["locked", "paid"]: continue
+		var b = _button(v, "m_quest", {"new": "!  ", "on": "", "ready": "?  "}[st] + q.title, open_quest.bind(q.id, person), 508)
+		b.add_theme_color_override("font_color", {"new": Color(1.0, 0.82, 0.3), "on": U.INK, "ready": Color(0.55, 1.0, 0.55)}[st])
 	var row = _row(v, 16)
 	if person.role == "vendor": _button(row, "m_coins", "Trade", open_vendor.bind("buy"), 160)
 	elif person.role == "smith": _button(row, "m_anvil", "Craft", open_smith, 160)

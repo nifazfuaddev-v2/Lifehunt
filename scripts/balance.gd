@@ -46,6 +46,6 @@ const IMBUE_GOLD = 100
 
 # ---------- open areas and loot ----------
 const CROWD_XP = 0.55       # areas hold far more monsters, so each gives less
-const UNIQUE_DROP = 0.0015  # chance any dropped item is unique
-const UNIQUE_BOSS = 0.08    # chance a boss's first item is unique
-const UNIQUE_RARE_CHEST = 0.04
+const UNIQUE_DROP = 0.0       # uniques never fall from ordinary monsters or chests
+const UNIQUE_BOSS = 0.12      # chance a boss that has one drops it
+const UNIQUE_VAULT = 0.25     # chance a reliquary holds its unique

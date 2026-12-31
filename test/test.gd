@@ -162,7 +162,7 @@ func stage4():
 		for n in 5:
 			g.enter(id)
 			var w = g.world
-			var beasts = w.enemies.filter(func(e): return e.beast)
+			var beasts = w.enemies.filter(func(e): return e.beast and not e.get("keeper", false))
 			var lamps = w.props.filter(func(l): return l.kind in ["might", "wind", "haste", "stone"])
 			assert(beasts.size() == 1 and lamps.size() == 1, "events " + id)
 			for e in w.enemies:
@@ -180,7 +180,7 @@ func stage4():
 			for e in w.enemies + w.props: assert(seen.has(Vector2i(e.pos)), "unreachable " + id)
 		var w = g.world
 		var me = w.local
-		var beast = w.enemies.filter(func(e): return e.beast)[0]
+		var beast = w.enemies.filter(func(e): return e.beast and not e.get("keeper", false))[0]
 		me.pos = beast.pos
 		for m in beast.moves:
 			beast.state = "chase"
@@ -361,7 +361,7 @@ func screens4():
 	g.enter("saltshore")
 	var w = g.world
 	var me = w.local
-	var beast = w.enemies.filter(func(e): return e.beast)[0]
+	var beast = w.enemies.filter(func(e): return e.beast and not e.get("keeper", false))[0]
 	me.pos = beast.pos + Vector2(2.5, 2.0)
 	w.props.filter(func(l): return l.kind in ["might", "wind", "haste", "stone"])[0].pos = me.pos + Vector2(2.5, -2.0)
 	beast.state = "chase"

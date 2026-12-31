@@ -52,6 +52,7 @@ func _draw():
 		match l.kind:
 			"chest": if not l.used: _icon("m_chest", spot(l.pos), s, Color(0.85, 0.65, 0.4))
 			"rare_chest": if not l.used: _icon("m_chest_rare", spot(l.pos), s * 1.2, Color(1.0, 0.82, 0.25))
+			"vault_chest": if not l.used: _icon("m_chest_rare", spot(l.pos), s * 1.5, Color(0.75, 0.5, 1.0))
 			"waypoint": _icon("m_waypoint", spot(l.pos), s * 1.2, Color(0.55, 0.85, 1.0))
 			"checkpoint": _icon("m_checkpoint", spot(l.pos), s, Color(0.55, 0.85, 1.0) if l.used else Color(0.5, 0.5, 0.55))
 			"track": if not l.used: _icon("m_hunt", spot(l.pos), s, Color(0.75, 0.9, 1.0))

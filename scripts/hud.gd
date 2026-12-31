@@ -10,7 +10,7 @@ const MapView = preload("res://scripts/mapview.gd")
 var minimap
 
 const KEYS = ["LMB", "RMB", "Q", "E", "R"]
-const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_map", "Map", "M"], ["m_portal", "Town portal", "T"], ["m_menu", "Menu", "Esc"]]
+const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_map", "Map", "M"], ["m_quest", "Quests", "J"], ["m_portal", "Town portal", "T"], ["m_menu", "Menu", "Esc"]]
 
 var game
 var font
@@ -50,8 +50,9 @@ func _press(i):
 		2: game.menus.open_tree()
 		3: game.menus.open_awaken()
 		4: game.menus.open_map()
-		5: game.to_town()
-		6: game.menus.open_pause()
+		5: game.menus.open_quests()
+		6: game.to_town()
+		7: game.menus.open_pause()
 
 func _bar_x(): return size.x / 2 - 5 * 66 / 2.0 - 3
 
@@ -225,6 +226,7 @@ func _draw():
 	_text(Vector2(sz.x / 2, 28), w.area.name, U.GOLD, 19, true, "title")
 	if not w.is_town:
 		_minimap(w, sz)
+		_tracker(w, sz)
 	# the big bar shows the boss, or a Marked Beast you are fighting
 	var foe = w.boss if w.boss != null and w.boss.state != "idle" else null
 	if foe == null:
@@ -289,6 +291,21 @@ func _hunt_line(w, me, sz):
 	draw_colored_polygon(PackedVector2Array([at + dir * 16, at + dir.orthogonal() * 8, at - dir.orthogonal() * 8]), Color(0.75, 0.9, 1.0, 0.8))
 
 # the corner map: a child control, so it can clip itself to a square
+# the quests that matter where you stand
+func _tracker(w, sz):
+	var lines = []
+	var hub = game.Hubs.act(w.area_id)
+	for q in game.Q.all():
+		if q.area != w.area_id and q.act != hub: continue
+		var st = game.Q.state(game.hero, q)
+		if w.is_town:
+			if st == "ready": lines.append(["?  " + q.title, Color(0.55, 1.0, 0.55)])
+		elif st == "ready": lines.append([q.title + "  -  done", Color(0.55, 1.0, 0.55)])
+		elif st == "on": lines.append([q.title + ("" if q.need == 1 else "  %d/%d" % [game.Q.count(game.hero, q), q.need]), Color(1.0, 0.9, 0.65)])
+	var y = 10.0 + (minimap.size.y if minimap else 150.0) + 22.0
+	for i in mini(lines.size(), 4):
+		_text(Vector2(sz.x - 112, y + i * 20), lines[i][0], lines[i][1], 14)
+
 func _minimap(w, sz):
 	if minimap == null or minimap.world != w:
 		if minimap: minimap.queue_free()

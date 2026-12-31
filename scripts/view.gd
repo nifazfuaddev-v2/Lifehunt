@@ -1,5 +1,6 @@
 extends Node2D
 const Hubs = preload("res://scripts/hubs.gd")
+const Q = preload("res://scripts/quests.gd")
 # Isometric rendering. Everything is drawn from shapes, so the game needs no art files.
 
 const D = preload("res://scripts/data.gd")
@@ -90,7 +91,7 @@ func _draw():
 		if z.has("totem"): things.append([z.pos.x + z.pos.y, "totem", z])
 	for d in world.drops: things.append([d.pos.x + d.pos.y - 0.3, "drop", d])
 	for l in world.props:
-		if not l.kind in ["waypoint", "checkpoint", "chest", "rare_chest"]: things.append([l.pos.x + l.pos.y, "offering", l])
+		if not l.kind in ["waypoint", "checkpoint", "chest", "rare_chest", "vault_chest"]: things.append([l.pos.x + l.pos.y, "offering", l])
 	if world.portal != null:
 		things.append([world.portal.x + world.portal.y, "npc", [world.portal, "Portal", Color(0.6, 0.4, 1.0)]])
 	for p in world.players.values(): things.append([p.pos.x + p.pos.y, "hero", p])
@@ -150,6 +151,8 @@ func _overlay():
 			_label(three.project(n.pos, 2.25 if n.model != "npc_child" else 1.75), n.title if n.role != "" else n.name, tone, 15)
 			if near and n.role != "": _label(three.project(n.pos, 2.55), n.name, Color(0.75, 0.72, 0.68), 12)
 			elif near: _label(three.project(n.pos, 2.55 if n.model != "npc_child" else 2.05), n.title, Color(0.75, 0.72, 0.68), 12)
+			var mark = _quest_mark(world, n)
+			if mark != "": _label(three.project(n.pos, 3.0), mark, Color(0.45, 1.0, 0.45) if mark == "?" else Color(1.0, 0.82, 0.25), 28)
 		_label(three.project(Hubs.WAYPOINT, 2.7), "Waypoint", Color(0.55, 0.8, 1.0), 15)
 		_label(three.project(Hubs.DRUM, 2.2), "Hunt Drum", Color(1.0, 0.55, 0.45), 15)
 	if world.portal != null: _label(three.project(world.portal, 2.4), "Portal", Color(0.8, 0.65, 1.0), 14)
@@ -161,6 +164,7 @@ func _overlay():
 			"checkpoint": tag = "Checkpoint"
 			"rare_chest": tag = "" if l.used else "Ancient chest"
 			"chest": tag = "" if l.used else "Chest"
+			"vault_chest": tag = "" if l.used else "Reliquary"
 			"track": tag = "" if l.used else "Track"
 			_: tag = "" if l.used else "Offering lamp"
 		if tag != "": _label(three.project(l.pos, 2.4 if l.kind in ["waypoint", "checkpoint"] else 1.3), tag, Color(1.0, 0.82, 0.3) if l.kind == "rare_chest" else Color(0.7, 0.87, 1.0) if l.kind in ["waypoint", "checkpoint"] else Color(1.0, 0.85, 0.5), 13)
@@ -665,6 +669,18 @@ func _draw_drop(d):
 	if item.rarity == 3: draw_line(s, s + Vector2(0, -90), Color(c, 0.5), 5)
 	_poly(s, [Vector2(0, -14), Vector2(8, -7), Vector2(0, 0), Vector2(-8, -7)], c)
 	_label(s + Vector2(0, -18), item.name, c, 13)
+
+# "?" when something can be handed in here, "!" when there is work to take
+func _quest_mark(w, n) -> String:
+	var hero = w.local.hero
+	var act = Hubs.act(w.area_id)
+	var out = ""
+	for q in Q.all():
+		if q.act != act or q.giver != n.id: continue
+		var st = Q.state(hero, q)
+		if st == "ready": return "?"
+		if st == "new": out = "!"
+	return out
 
 func _draw_npc(n):
 	var s = iso(n[0]) + cam

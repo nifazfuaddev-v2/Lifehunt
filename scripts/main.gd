@@ -21,8 +21,9 @@ const Music = preload("res://scripts/music.gd")
 const Settings = preload("res://scripts/settings.gd")
 const H = preload("res://scripts/hunt.gd")
 const Hubs = preload("res://scripts/hubs.gd")
+const Q = preload("res://scripts/quests.gd")
 
-const VERSION = 12  # both sides must match
+const VERSION = 13  # both sides must match
 
 var hero = null
 var world = null
@@ -136,6 +137,30 @@ func hub_for(id) -> String:
 	for i in D.ACTS.size():
 		if id in D.ACTS[i].areas: return Hubs.IDS[i]
 	return home_hub()
+
+# ---------- quests ----------
+func accept_quest(id):
+	hero.quests[id] = {"n": 0}
+	gear_changed()
+	_save()
+
+# hand a finished quest in; false if there is no room for the reward
+func claim_quest(id) -> bool:
+	var q = Q.quest(id)
+	if Q.state(hero, q) != "ready" or hero.bag.size() >= Hero.BAG_SIZE: return false
+	var pay = Q.pay(q)
+	var mine = hero.quests.get(id, {})
+	mine["paid"] = true
+	hero.quests[id] = mine
+	hero.gold += pay.gold
+	var item = Hero.unique_item(pay.unique, pay.ilvl) if pay.unique != "" else Hero.roll_item(pay.ilvl, 0.5, "", 2)
+	hero.bag.append(item)
+	gain("xp", pay.xp)
+	hud.add_message("%s: received %s" % [q.title, item.name], Hero.RARITY_COLORS[item.rarity])
+	sfx.play("level")
+	gear_changed()
+	_save()
+	return true
 
 # ---------- trading ----------
 func sell(i):
@@ -265,6 +290,10 @@ func _on_reward(peer, kind, value):
 func gain(kind, value):
 	match kind:
 		"gold": hero.gold += value
+		"quest":
+			for line in Q.note(hero, value[0], value[1]):
+				hud.add_message(line, Color(0.7, 0.95, 0.6))
+				sfx.play("pickup")
 		"essence": hero.essence[value[0]] += value[1]
 		"part":
 			hero.parts[value[0]] = hero.parts.get(value[0], 0) + value[1]
@@ -418,7 +447,7 @@ func _read_hero(d):
 		if int(it.get("temper", 0)) < 0 or int(it.get("temper", 0)) > 10: return null
 		if s.begins_with("charm") and not D.CHARMS.has(it.get("type", "")): return null
 	var h = Hero.new()
-	for k in ["essence", "grown", "hearts", "parts"]:
+	for k in ["essence", "grown", "hearts", "parts", "quests"]:
 		if d.has(k) and not d[k] is Dictionary: return null
 	if not d.get("gifts", []) is Array: return null
 	for key in d.get("grown", {}):
@@ -545,7 +574,7 @@ func prompt():
 		"return": return "F  -  Return to " + parked.area.name
 		"portal": return "F  -  Go to " + Hubs.NAMES[Hubs.act(home_hub() if world.area_id == "hunt" else hub_for(world.area_id))] + "  " + ("(the drum has new quarries)" if world.area_id == "hunt" else "(the waypoint has the next area)")
 		"item": return "F  -  Pick up"
-		"chest": return "F  -  Open the " + ("ancient chest" if world.chest_near(p).kind == "rare_chest" else "chest")
+		"chest": return "F  -  Open the " + {"chest": "chest", "rare_chest": "ancient chest", "vault_chest": "reliquary"}[world.chest_near(p).kind]
 		"point": return "F  -  " + ("Waypoint" if world.props[world.point_near(p)].kind == "waypoint" else "Checkpoint") + ": travel"
 	if world.is_town and parked != null:
 		return "Your return portal is at the south end of the camp"
@@ -598,13 +627,14 @@ func _unhandled_input(ev):
 		if here and tabs.has(ev.physical_keycode) and tabs[ev.physical_keycode] != menus.current:
 			menus.call("open_" + tabs[ev.physical_keycode])
 			return
-		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory") or (ev.physical_keycode == KEY_H and menus.current == "hearts") or (ev.physical_keycode == KEY_P and menus.current == "tree") or (ev.physical_keycode == KEY_U and menus.current == "awaken")):
+		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory") or (ev.physical_keycode == KEY_H and menus.current == "hearts") or (ev.physical_keycode == KEY_P and menus.current == "tree") or (ev.physical_keycode == KEY_U and menus.current == "awaken") or (ev.physical_keycode == KEY_J and menus.current == "quests")):
 			menus.close()
 		return
 	match ev.physical_keycode:
 		KEY_ESCAPE: menus.open_pause()
 		KEY_I: menus.open_inventory()
 		KEY_M: menus.open_map()
+		KEY_J: menus.open_quests()
 		KEY_H: menus.open_hearts()
 		KEY_P: menus.open_tree()
 		KEY_U: menus.open_awaken()

@@ -12,6 +12,7 @@ const C = preload("res://scripts/craft.gd")
 const Hunt = preload("res://scripts/hunt.gd")
 const Terrain = preload("res://scripts/terrain.gd")
 const Hubs = preload("res://scripts/hubs.gd")
+const Q = preload("res://scripts/quests.gd")
 
 signal message(text, color)
 signal sound(name)
@@ -53,7 +54,7 @@ var storm_wait = 6.0
 const SAFE_RADIUS = 1.6
 const CELL = 28        # size of one region of a map
 const GRID = 4         # regions across and down
-const CHESTS = ["chest", "rare_chest"]
+const CHESTS = ["chest", "rare_chest", "vault_chest"]
 const REVEAL = 13      # how far a hunter can see on the map
 var sites = []         # region centres, in order of distance from the entrance
 var paths = []         # the ways between regions, as lines of points
@@ -62,6 +63,7 @@ var decks = []         # bridge boards
 var camps = []
 var landmark = null    # where the area's great sight stands
 var npcs = []          # the people of a hub
+var vault_site = -1    # the region walled round a reliquary
 var far_sites = []     # dead ends off the main way: where the best things hide
 var last_point = -1    # prop index of the checkpoint the party last used
 var seen = PackedByteArray()  # map explored on this computer
@@ -80,6 +82,7 @@ func setup(id):
 		area = Hunt.area_for(contract) if id == "hunt" else D.AREAS[id]
 		_generate()
 		_populate()
+		_settle()
 
 func spawn_point():
 	if is_town: return Hubs.SPAWN
@@ -200,9 +203,72 @@ func _generate():
 	if far_sites.is_empty(): far_sites = [sites.size() - 2]
 	_add_cover()
 	Terrain.dress(self, area.get("look", area_id))
+	_wall_vault()
+	_open_ways()
 	_seal()
 
 # pockets that cannot be walked to are filled in
+# a ring wall with four ways in, round a region off the main road
+func _wall_vault():
+	vault_site = -1
+	if not Q.VAULTS.has(area_id) or not contract.is_empty(): return
+	vault_site = far_sites[randi() % far_sites.size()] if not far_sites.is_empty() else sites.size() - 3
+	var c = Vector2(sites[vault_site]) + Vector2(0.5, 0.5)
+	for y in range(-8, 9):
+		for x in range(-8, 9):
+			var q = Vector2i(int(c.x) + x, int(c.y) + y)
+			if q.x < 1 or q.y < 1 or q.x >= W - 1 or q.y >= H - 1: continue
+			var off = Vector2(q.x + 0.5, q.y + 0.5) - c
+			if absf(off.length() - 6.0) > 0.75 or minf(absf(off.x), absf(off.y)) < 2.0: continue
+			if grid[q.y * W + q.x] == 1: grid[q.y * W + q.x] = 0
+	for i in 4:
+		var at = c + Vector2.from_angle(PI * 0.25 + i * PI * 0.5) * 3.0
+		decor.append(["obelisk", at.x, at.y, 0.0, 0.8])
+
+func _place_vault():
+	if vault_site < 0: return
+	var p = _near(Vector2(sites[vault_site]) + Vector2(0.5, 0.5), 0.6)
+	var types = area.monsters
+	var k = make_enemy(types[randi() % types.size()], _near(p + Vector2(0, 2.0), 1.5), true)
+	var b = D.BEASTS[area_id]
+	k.name = Q.VAULTS[area_id]
+	k.beast = true
+	k.keeper = true
+	if k.ai == "bomber": k.ai = "brute"
+	k.moves = b.moves
+	k.r *= 1.5
+	k.hp *= BAL.BEAST_LIFE * 0.8
+	k.max = k.hp
+	k.dmg *= 1.25
+	k.xp *= 8
+	for j in 4: make_enemy(types[randi() % types.size()], _near(p, 4.0))
+	props.append({"pos": p, "kind": "vault_chest", "used": false, "keeper": k.id})
+
+# whatever was built, the ways between regions stay open
+func _open_ways():
+	for line in paths:
+		for i in line.size() - 1:
+			var n = int(ceil(line[i].distance_to(line[i + 1]) * 3.0)) + 1
+			for k in n + 1:
+				var at: Vector2 = line[i].lerp(line[i + 1], float(k) / n)
+				for d in [Vector2(0, 0), Vector2(0.7, 0), Vector2(-0.7, 0), Vector2(0, 0.7), Vector2(0, -0.7)]:
+					var q = Vector2i(at + d)
+					if q.x > 0 and q.y > 0 and q.x < W - 1 and q.y < H - 1: grid[q.y * W + q.x] = 1
+
+# nothing may be left standing in rock or water
+func _settle():
+	for e in enemies:
+		if solid(e.pos): e.pos = _floor_near(e.pos)
+	for l in props:
+		if solid(l.pos): l.pos = _floor_near(l.pos)
+
+func _floor_near(p: Vector2) -> Vector2:
+	for r in range(1, 30):
+		for i in r * 8:
+			var q = (p + Vector2.from_angle(i * TAU / (r * 8)) * r * 0.5).floor() + Vector2(0.5, 0.5)
+			if not solid(q): return q
+	return spawn_point()
+
 func _seal():
 	var reach = PackedByteArray()
 	reach.resize(W * H)
@@ -373,6 +439,7 @@ func _populate():
 		_pack(_near(c + Vector2(1.4, 1.4), 1.5), randi_range(3, 4) + extra, 3.0, types)
 	_place_points()
 	_place_chests()
+	_place_vault()
 	if contract.is_empty():
 		_place_events()
 		_spawn_boss()
@@ -395,19 +462,20 @@ func _place_points():
 	picks.append(sites.size() - 2)  # the last one before the lair
 	var done = []
 	for s in picks:
-		if s in done: continue
+		if s in done or s == vault_site: continue
 		done.append(s)
 		props.append({"pos": _near(Vector2(sites[s]) + Vector2(0.5, 0.5), 2.5), "kind": "checkpoint", "used": false})
 
 # common chests lie about; rare ones sit in dead ends under guard
 func _place_chests():
 	var taken = [Vector2(sites[0]), Vector2(sites.back())]
+	if vault_site >= 0: taken.append(Vector2(sites[vault_site]))  # nothing shares the reliquary
 	for i in 7:
 		var p = _wild_spot(taken, 12.0)
 		if p == null: continue
 		taken.append(p)
 		props.append({"pos": p, "kind": "chest", "used": false})
-	var dens = far_sites.duplicate()
+	var dens = far_sites.filter(func(s): return s != vault_site)
 	dens.shuffle()
 	for s in dens.slice(0, 2 if randf() < 0.4 else 1):
 		var p = _near(Vector2(sites[s]) + Vector2(0.5, 0.5), 4.0)
@@ -459,26 +527,38 @@ func rise():
 			e.stag = 0.0; e.broken = 0.0; e.spin = 0.0
 
 func chest_near(p):
+	var best = null
+	var reach = 1.9
 	for l in props:
-		if l.kind in CHESTS and not l.used and l.pos.distance_to(p.pos) < 1.9: return l
-	return null
+		if l.kind in CHESTS and not l.used and l.pos.distance_to(p.pos) < reach:
+			best = l
+			reach = l.pos.distance_to(p.pos)
+	return best
 
 # a chest opens once, and holds something for everyone
 func open_chest(p):
 	var l = chest_near(p)
 	if p.down or l == null: return
+	var vault = l.kind == "vault_chest"
+	if vault and enemies.any(func(e): return e.id == l.keeper):
+		say_at(l.pos, "Its keeper still lives", Color(1.0, 0.6, 0.4), true)
+		return
 	l.used = true
-	var rare = l.kind == "rare_chest"
+	var rare = l.kind != "chest"
 	var lv = area.level
 	for q in players.values():
 		_drop({"gold": int(randi_range(5, 10) * (1 + lv * 0.5) * (3 if rare else 1)), "owner": q.id}, l.pos)
 		var count = 3 if rare else 1 + int(randf() < 0.35)
 		for i in count:
 			var rar = -1
-			if rare and i == 0: rar = 3 if randf() < BAL.UNIQUE_RARE_CHEST else 2
+			if rare and i == 0: rar = 2
 			_drop({"item": Hero.roll_item(lv + (1 if rare else 0), q.hero.st.rarity + (0.6 if rare else 0.0), "", rar), "owner": q.id}, l.pos)
 		if rare:
 			for k in C.PARTS: reward.emit(q.id, "part", [k, 1])
+		if vault:
+			var name = Q.from("vault", area_id)
+			if name != "" and randf() < BAL.UNIQUE_VAULT: _drop({"item": Hero.unique_item(name, lv + 1), "owner": q.id}, l.pos)
+			reward.emit(q.id, "quest", ["vault", area_id])
 	add_fx({"kind": "ring", "pos": l.pos, "radius": 1.8 if rare else 1.1, "color": Color(1.0, 0.8, 0.3), "t": 0.5, "max": 0.5})
 	emit_sound("drop" if rare else "pickup")
 
@@ -928,6 +1008,12 @@ func _kill(e):
 			p.flasks[i] = min(3.0, p.flasks[i] + (1.0 if e.boss else (0.6 if e.rare else 0.12)) * (0.5 if omen("thirst") else 1.0))
 		if e.rare or e.boss: trigger_charm(p, "elite")
 		if e.xp <= 0 and not e.boss: continue
+		if not e.boss:
+			reward.emit(p.id, "quest", ["kill", area_id])
+			if e.beast and not e.get("keeper", false): reward.emit(p.id, "quest", ["beast", area_id])
+		else:
+			var name = Q.from("boss", Q.home_of(e.type))
+			if name != "" and randf() < BAL.UNIQUE_BOSS: _drop({"item": Hero.unique_item(name, lv + 1), "owner": p.id}, e.pos)
 		if randf() < 0.18 or e.rare or e.boss:
 			_drop({"gold": int(randi_range(2, 6) * (1 + lv * 0.5) * (8 if e.boss else 1)), "owner": p.id}, e.pos)
 		var count = 0
@@ -937,7 +1023,7 @@ func _kill(e):
 		elif randf() < 0.05: count = 1
 		for i in count:
 			var rar = -1
-			if e.boss and i == 0: rar = 3 if randf() < BAL.UNIQUE_BOSS else 2
+			if e.boss and i == 0: rar = 2
 			_drop({"item": Hero.roll_item(lv + (1 if e.boss else 0), p.hero.st.rarity + (1.0 if e.rare or e.boss else 0.0), "", rar), "owner": p.id}, e.pos)
 	if "Splitting" in e.mods:
 		for i in 2:

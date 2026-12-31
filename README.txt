@@ -1,4 +1,4 @@
-LIFEHUNT  -  Open World, stage 3
+LIFEHUNT  -  Open World, stage 4
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,17 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OPEN WORLD, STAGE 4: QUESTS, RELIQUARIES AND UNIQUES
+- Press J (or the scroll button) for the quest log. 35 quests: 3 main and 4 side in each act.
+- "!" over a person means a quest to take, "?" means a reward to collect.
+- Main quests start on their own, one after another. Side quests must be accepted.
+  Boss kills you already made still count.
+- 15 areas have a reliquary: a violet chest among obelisks. It stays locked until its keeper is slain.
+- 45 uniques. They no longer drop at random: each comes from one source only -
+  a named boss (12% per kill), a reliquary (25% per opening) or a quest reward.
+- The Relics tab of the quest log, and hovering an area on the travel screen, show where to hunt.
+- Co-op: everyone needs this version.
 
 OPEN WORLD, STAGE 3: HUBS, PEOPLE AND TRADE
   Hubs        Each act has its own camp: Ferry Camp, Rimehold, Lotus Well,

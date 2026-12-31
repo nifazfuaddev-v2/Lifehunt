@@ -2,6 +2,7 @@ extends RefCounted
 # The character: level, gear, item generation, derived stats and saving.
 
 const D = preload("res://scripts/data.gd")
+const Q = preload("res://scripts/quests.gd")
 const B = preload("res://scripts/build.gd")
 const BAL = preload("res://scripts/balance.gd")
 const C = preload("res://scripts/craft.gd")
@@ -14,6 +15,7 @@ const MAX_LEVEL = 80
 
 var slot_id = 0
 var hub = ""  # the hub last visited
+var quests = {}  # quest id -> {"n": progress, "paid": bool}
 var cls = "reaver"
 var char_name = "Hero"
 var level = 1
@@ -53,18 +55,11 @@ static func roll_item(ilvl, rarity_bonus = 0.0, force_slot = "", force_rarity = 
 		var key = D.CHARMS.keys()[randi() % D.CHARMS.size()]
 		return {"name": D.CHARMS[key].name, "slot": "charm", "type": key, "rarity": 1, "ilvl": ilvl, "stats": {}}
 	if rarity == 3:
-		var options = D.UNIQUES.filter(func(u): return u.slot == slot or (slot in ["shield", "quiver", "focus"] and u.slot == "amulet"))
+		var options = Q.UNIQUES.filter(func(u): return u[1] == slot or (slot in ["shield", "quiver", "focus"] and u[1] == "amulet"))
 		if options.is_empty():
 			rarity = 2
 		else:
-			var u = options[randi() % options.size()]
-			var item = _base_item(u.slot, u.type, ilvl)
-			item.name = u.name
-			item.rarity = 3
-			item.flavor = u.flavor
-			for k in u.stats:
-				item.stats[k] = item.stats.get(k, 0) + u.stats[k]
-			return item
+			return unique_item(options[randi() % options.size()][0], ilvl)
 	var type = slot
 	if slot == "weapon":
 		type = D.WEAPONS.keys()[randi() % D.WEAPONS.size()]
@@ -89,6 +84,16 @@ static func roll_item(ilvl, rarity_bonus = 0.0, force_slot = "", force_rarity = 
 	elif rarity == 1:
 		out.name = "Enchanted " + out.name
 	return out
+
+static func unique_item(name: String, ilvl: int) -> Dictionary:
+	var u = Q.unique(name)
+	var item = _base_item(u[2] if u[1] == "offhand" else u[1], u[2], ilvl)
+	item.name = u[0]
+	item.rarity = 3
+	item.flavor = u[4]
+	for k in u[3]:
+		item.stats[k] = item.stats.get(k, 0) + u[3][k]
+	return item
 
 static func _base_item(slot, type, ilvl):
 	var tier = clampi(int((ilvl - 1) / 5.0), 0, 2)
@@ -420,7 +425,7 @@ func skill_unlocked(i):
 	return level >= D.SKILL_UNLOCK[i]
 
 # ---------- saving ----------
-const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills", "hub"]
+const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills", "hub", "quests"]
 
 static func sell_price(item) -> int:
 	return price(item) / 3
