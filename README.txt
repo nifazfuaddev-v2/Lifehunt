@@ -1,4 +1,4 @@
-LIFEHUNT  -  Open World, stage 4
+LIFEHUNT  -  Open World, stage 5
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,18 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OPEN WORLD, STAGE 5: SKILL GEMS
+- Press K (or the spell book button) for the skill screen. 40 skills; any class can learn any of them.
+- The Recommended tab shows your class's own four and six that suit it. All skills shows everything.
+- Click a slot (RMB, Q, E, R), then click a skill. Learning a new one uses a Skill Gem.
+- New hunters start with two skills. Gems come from the 1st and 3rd main quest of each act,
+  one side quest per act, each act's final boss (first kill),
+  and sometimes (8%) from rare chests.
+- Right-click a learned skill to forget it: costs 25 gold x your level and returns the gem.
+- Your older hunters keep the skills they had, and get 2 gems plus one for each gem source already done.
+- Hearts now belong to the slot, so they stay when you swap the skill in it.
+- Co-op: everyone needs this version.
 
 OPEN WORLD, STAGE 4: QUESTS, RELIQUARIES AND UNIQUES
 - Press J (or the scroll button) for the quest log. 35 quests: 3 main and 4 side in each act.
@@ -209,7 +221,7 @@ CO-OP (2 to 4 players, everyone needs this same version)
 
 CONTROLS
   WASD move          Mouse aim
-  Left click attack  Right click, Q, E, R skills (unlock at levels 1, 2, 5, 8)
+  Left click attack  Right click, Q, E, R skills (K to choose them)
   Shift sprint       Space dodge roll    1 life flask, 2 mana flask
   F pick up / use    I inventory     T village portal
   H Hearts           P living tree   U Awakening

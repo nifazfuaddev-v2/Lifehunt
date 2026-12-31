@@ -48,4 +48,6 @@ const IMBUE_GOLD = 100
 const CROWD_XP = 0.55       # areas hold far more monsters, so each gives less
 const UNIQUE_DROP = 0.0       # uniques never fall from ordinary monsters or chests
 const UNIQUE_BOSS = 0.12      # chance a boss that has one drops it
-const UNIQUE_VAULT = 0.25     # chance a reliquary holds its unique
+const UNIQUE_VAULT = 0.25
+const GEM_CHEST = 0.08  # chance of a Skill Gem from a rare chest
+const FORGET_GOLD = 25  # per character level, to forget a skill     # chance a reliquary holds its unique

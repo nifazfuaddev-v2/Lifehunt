@@ -190,4 +190,8 @@ static func note(hero, kind: String, area: String) -> Array:
 static func pay(q: Dictionary) -> Dictionary:
 	var lv = D.AREAS[q.area].level
 	return {"gold": int((60 + lv * 22) * (2 if q.main else 1)), "xp": int((80 + lv * 30) * BAL.XP * (4 if q.main else 2.5)),
-		"unique": from("quest", q.id), "ilvl": lv + 1}
+		"unique": from("quest", q.id), "ilvl": lv + 1, "gem": gem_for(q.id)}
+
+# every first and third main quest and each act's first side quest give a Skill Gem
+static func gem_for(id: String) -> int:
+	return 1 if id.substr(2) in ["m1", "m3", "s1"] else 0

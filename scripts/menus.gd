@@ -14,7 +14,7 @@ const Hubs = preload("res://scripts/hubs.gd")
 const Q = preload("res://scripts/quests.gd")
 const U = preload("res://scripts/ui.gd")
 
-const HERO_TABS = [["inventory", "m_bag", "Bag", "I"], ["hearts", "m_hearts", "Hearts", "H"], ["tree", "m_tree", "Tree", "P"], ["awaken", "m_awaken", "Awaken", "U"]]
+const HERO_TABS = [["inventory", "m_bag", "Bag", "I"], ["hearts", "m_hearts", "Hearts", "H"], ["tree", "m_tree", "Tree", "P"], ["awaken", "m_awaken", "Awaken", "U"], ["skills", "m_skills", "Skills", "K"]]
 const ROMAN = ["I", "II", "III", "IV", "V"]
 
 var game
@@ -192,10 +192,11 @@ func _item_tile(parent, item, action, size = 54):
 	if item.get("temper", 0) > 0: t.badge = "+%d" % item.temper
 	return t
 
-func _skill_card(cls, i):
-	var s = D.SKILLS[D.CLASSES[cls].skills[i]]
-	return {"title": s.name, "color": D.ELEMENT_COLORS[s.el], "sub": "Unlocks at level %d" % D.SKILL_UNLOCK[i],
-		"lines": [[null, s.desc], [U.icon("a_mana"), "%d mana" % s.cost], [U.icon("a_cdr"), "%.1f s cooldown" % s.cd]]}
+func _skill_card(id, sub = "", foot = ""):
+	var s = D.SKILLS[id]
+	var lines = [[null, s.desc], [U.icon("a_mana"), "%d mana" % s.cost], [U.icon("a_cdr"), "%.1f s cooldown" % s.cd]]
+	if s.has("mult"): lines.append([U.icon("m_attack"), "%d%% weapon damage%s" % [round(s.mult * 100), " per hit" if s.has("tick") or s.has("count") else ""]])
+	return {"title": s.name, "color": D.ELEMENT_COLORS[s.el], "sub": sub, "lines": lines, "foot": foot}
 
 func _stat_lines(stats):
 	var lines = []
@@ -260,7 +261,7 @@ func open_create(slot):
 		var s = D.SKILLS[c.skills[i]]
 		var t = _tile(skills, "s_" + c.skills[i], s.name, null, 64, 110)
 		t.tint = D.ELEMENT_COLORS[s.el]
-		t.set_card(_skill_card(pick_class, i))
+		t.set_card(_skill_card(c.skills[i], "Starting skill" if i < 2 else "Learn with a Skill Gem"))
 	var paths = _row(right, 18)
 	for name in B.AWAKENINGS:
 		var a = B.AWAKENINGS[name]
@@ -484,18 +485,19 @@ func open_hearts():
 	var v = _hero_window("hearts", "Hearts", "m_hearts")
 	var h = game.hero
 	var owned = h.owned_hearts()
-	var skills = D.CLASSES[h.cls].skills
+	var skills = h.slots
 	var top = _row(v, 16)
 	for i in 4:
-		var s = D.SKILLS[skills[i]]
-		var t = _tile(top, "s_" + skills[i], s.name, func():
+		var filled = skills[i] != ""
+		var s = D.SKILLS[skills[i]] if filled else {"name": "Empty", "el": "phys"}
+		var t = _tile(top, "s_" + skills[i] if filled else "m_skills", s.name, func():
 			heart_skill = i
 			open_hearts(), 68, 120)
 		t.tint = D.ELEMENT_COLORS[s.el]
 		t.selected = i == heart_skill
 		t.dim = not h.skill_unlocked(i)
 		t.dots = h.hearts_in(i).map(func(id): return B.HEARTS[id].color)
-		var card = _skill_card(h.cls, i)
+		var card = _skill_card(skills[i]) if filled else {"title": "Empty slot", "lines": []}
 		for id in h.hearts_in(i):
 			card.lines.append([U.icon("m_hearts"), B.HEARTS[id].name, B.HEARTS[id].color])
 		t.set_card(card)
@@ -538,11 +540,87 @@ func open_hearts():
 		t.round_ = true
 		t.tint = heart.color
 		if used >= 0:
-			t.corner = U.icon("s_" + skills[used])
+			t.corner = U.icon("s_" + skills[used] if skills[used] != "" else "m_skills")
 			t.selected = used == heart_skill
 		t.set_card({"title": heart.name, "color": heart.color, "lines": [[null, heart.text]],
 			"foot": "Click to take out" if used == heart_skill else ("Click to move here" if used >= 0 else "Click to fit")})
 	_text(v, "Pick a skill, then click a Heart.", U.FAINT, 14)
+
+# ---------- skills ----------
+const SLOT_KEYS = ["RMB", "Q", "E", "R"]
+var skill_slot = 0
+var skill_tab = "rec"
+
+func open_skills(tab = ""):
+	if tab != "": skill_tab = tab
+	var v = _hero_window("skills", "Skills", "m_skills")
+	var h = game.hero
+	var bar = _row(v, 14)
+	for i in 4:
+		var id = h.slots[i]
+		var t = _tile(bar, "s_" + id if id != "" else "m_skills", "%s  %s" % [SLOT_KEYS[i], D.SKILLS[id].name if id != "" else "Empty"], func():
+			skill_slot = i
+			open_skills(), 62, 140)
+		t.selected = i == skill_slot
+		t.tint = D.ELEMENT_COLORS[D.SKILLS[id].el] if id != "" else U.GOLD_DIM
+		t.set_card(_skill_card(id, "On " + SLOT_KEYS[i]) if id != "" else {"title": "Empty slot", "lines": []})
+	var info = _row(v, 24)
+	info.add_child(U.chip(U.icon("m_gem"), "%d" % h.gems, Color(0.5, 1.0, 0.85), "Skill Gems"))
+	info.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Gold"))
+	var tabs = _row(v, 10)
+	for t in [["rec", "Recommended", "m_star"], ["all", "All skills", "m_skills"]]:
+		var b = _button(tabs, t[2], t[1], open_skills.bind(t[0]), 190)
+		if t[0] == skill_tab: b.add_theme_color_override("font_color", U.GOLD)
+	var box = _scroll(v, Vector2(760, 270))
+	var grid = _grid(box, 7, 6)
+	var list = D.RECOMMENDED[h.cls] if skill_tab == "rec" else D.SKILLS.keys()
+	for id in list:
+		var s = D.SKILLS[id]
+		var known = id in h.learned
+		var on = h.slots.find(id)
+		var t = _tile(grid, "s_" + id, s.name, _pick_skill.bind(id), 60, 102)
+		t.tint = D.ELEMENT_COLORS[s.el]
+		t.dim = not known
+		t.selected = on >= 0
+		if on >= 0: t.badge = SLOT_KEYS[on]
+		var foot = ""
+		if known:
+			foot = "Click: put on %s    Right-click: forget for %d gold" % [SLOT_KEYS[skill_slot], h.forget_cost()]
+			t.right_click = _ask_forget.bind(id)
+		elif h.gems > 0: foot = "Click to learn (1 Skill Gem)"
+		else: foot = "Needs a Skill Gem"
+		t.set_card(_skill_card(id, ("On " + SLOT_KEYS[on]) if on >= 0 else ("Learned" if known else "Not learned"), foot))
+	_text(v, "Pick a slot, then click a skill. Gems come from quests, act bosses and rare chests.", U.FAINT, 14)
+
+func _pick_skill(id):
+	var h = game.hero
+	if id in h.learned:
+		h.set_slot(skill_slot, id)
+		game.gear_changed()
+		open_skills()
+	elif h.gems > 0:
+		var v = _start("confirm", "Learn this skill?", "m_gem", 0.75)
+		_text(v, D.SKILLS[id].name, D.ELEMENT_COLORS[D.SKILLS[id].el], 22, "title")
+		_text(v, D.SKILLS[id].desc, U.INK, 15, "body", 420)
+		var row = _row(v, 16)
+		_button(row, "m_gem", "Use a gem", func():
+			if h.learn(id):
+				game.gear_changed()
+				game.sfx.play("level")
+			open_skills(), 180)
+		_button(row, "m_close", "Not now", func(): open_skills(), 160)
+
+func _ask_forget(id):
+	var h = game.hero
+	var v = _start("confirm", "Forget this skill?", "m_gem", 0.75)
+	_text(v, D.SKILLS[id].name, D.ELEMENT_COLORS[D.SKILLS[id].el], 22, "title")
+	_text(v, "You get the Skill Gem back.", U.FAINT, 15)
+	var row = _row(v, 16)
+	var yes = _button(row, "m_coins", "Forget  -%d" % h.forget_cost(), func():
+		if h.forget(id): game.gear_changed()
+		open_skills(), 190)
+	yes.disabled = h.gold < h.forget_cost()
+	_button(row, "m_close", "Keep it", func(): open_skills(), 160)
 
 # ---------- living tree ----------
 func open_tree():
@@ -695,6 +773,11 @@ func open_inventory():
 	under.add_child(U.chip(U.icon("m_bag"), "%d/%d" % [h.bag.size(), Hero.BAG_SIZE], U.FAINT, "Bag space"))
 	if selling:
 		_junk_button(under, open_inventory)
+	if h.gems > 0:
+		var gem = _tile(under, "m_gem", "", open_skills, 44)
+		gem.tint = Color(0.5, 1.0, 0.85)
+		gem.badge = "x%d" % h.gems
+		gem.set_card({"title": "Skill Gem", "color": gem.tint, "lines": [[null, "Learn any one skill."]], "foot": "Click to choose"})
 
 	var right = _col(columns, 5)
 	right.custom_minimum_size.x = 190
@@ -810,6 +893,8 @@ func _reward_row(parent, q):
 	var row = _row(parent, 18)
 	row.add_child(U.chip(U.icon("m_coins"), str(pay.gold), U.GOLD, "Gold"))
 	row.add_child(U.chip(U.icon("m_star"), str(pay.xp), Color(0.7, 0.9, 1.0), "Experience"))
+	if pay.gem > 0:
+		row.add_child(U.chip(U.icon("m_gem"), "Skill Gem", Color(0.5, 1.0, 0.85), "Lets you learn any skill"))
 	if pay.unique == "":
 		row.add_child(U.chip(U.icon("m_bag"), "Rare item", Hero.RARITY_COLORS[2], "Reward"))
 	else:

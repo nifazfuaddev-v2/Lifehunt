@@ -30,7 +30,7 @@ const CLASSES = {
 		"skills": ["flurry", "skykick", "shockwave", "innerfire"], "asc": ["Ironfist", "Tempest Disciple", "Beastheart"]},
 }
 
-const SKILL_UNLOCK = [1, 2, 5, 8]  # level needed for skill 1..4
+# Each class starts knowing its first two skills; everything else is learned with Skill Gems.
 
 # kind decides how the skill behaves (see world.gd cast()).
 const SKILLS = {
@@ -58,6 +58,33 @@ const SKILLS = {
 	"skykick": {"name": "Sky Kick", "kind": "dash", "el": "light", "mult": 2.4, "cost": 10, "cd": 2.5, "range": 7.0, "radius": 1.5, "desc": "Flying kick through enemies."},
 	"shockwave": {"name": "Shockwave", "kind": "proj", "el": "cold", "mult": 0.9, "cost": 14, "cd": 1.6, "count": 7, "spread": 1.3, "speed": 11.0, "life": 0.6, "pierce": 3, "size": 0.45, "desc": "A cone of freezing force."},
 	"innerfire": {"name": "Inner Fire", "kind": "buff", "el": "fire", "cost": 18, "cd": 12.0, "dur": 7.0, "buff": {"speed": 0.35, "dmg": 0.25, "move": 0.2}, "desc": "Attack and move faster."},
+	# --- learned from Skill Gems by any class ---
+	"whirlwind": {"name": "Whirlwind", "kind": "follow", "el": "phys", "mult": 0.55, "cost": 14, "cd": 5.0, "radius": 2.2, "dur": 2.5, "tick": 0.3, "desc": "Spin your weapon around you. It moves with you."},
+	"groundslam": {"name": "Ground Slam", "kind": "nova", "el": "phys", "mult": 2.0, "cost": 14, "cd": 3.0, "radius": 3.0, "knock": 1.6, "desc": "Strike the earth and throw nearby enemies back."},
+	"reap": {"name": "Reaping Arc", "kind": "arc", "el": "chaos", "mult": 1.5, "cost": 10, "cd": 1.2, "radius": 2.8, "arc": 4.4, "leech": 0.02, "desc": "A very wide cut. Each enemy hit restores some life."},
+	"spearthrow": {"name": "Hurled Spear", "kind": "proj", "el": "phys", "mult": 3.0, "cost": 12, "cd": 1.8, "count": 1, "speed": 19.0, "pierce": 2, "size": 0.4, "desc": "One heavy throw that runs through several foes."},
+	"iceshards": {"name": "Ice Shards", "kind": "proj", "el": "cold", "mult": 0.75, "cost": 10, "cd": 0.8, "count": 5, "spread": 0.35, "speed": 15.0, "chill": true, "desc": "A tight burst of ice that slows."},
+	"blizzard": {"name": "Blizzard", "kind": "zone", "el": "cold", "mult": 0.45, "cost": 22, "cd": 7.0, "radius": 3.4, "dur": 4.0, "tick": 0.4, "chill": true, "desc": "A wide storm that slows everything inside."},
+	"frostwall": {"name": "Frost Wall", "kind": "wall", "el": "cold", "mult": 0.5, "cost": 16, "cd": 6.0, "count": 7, "radius": 0.7, "dur": 3.5, "tick": 0.5, "freeze": 0.7, "desc": "A line of ice across the way that holds foes in place."},
+	"flamewall": {"name": "Wall of Fire", "kind": "wall", "el": "fire", "mult": 0.55, "cost": 17, "cd": 5.0, "count": 7, "radius": 0.8, "dur": 4.0, "tick": 0.35, "desc": "A burning line across the way."},
+	"starfall": {"name": "Falling Stars", "kind": "volley", "el": "fire", "mult": 1.6, "cost": 26, "cd": 6.0, "count": 9, "radius": 1.3, "spread": 3.6, "desc": "Stars rain over a wide area."},
+	"thundercall": {"name": "Thunder Call", "kind": "volley", "el": "light", "mult": 2.0, "cost": 20, "cd": 4.0, "count": 6, "radius": 1.0, "spread": 4.5, "seek": true, "desc": "Bolts strike the enemies near the cursor."},
+	"balllightning": {"name": "Ball Lightning", "kind": "proj", "el": "light", "mult": 2.2, "cost": 18, "cd": 3.0, "count": 1, "speed": 5.0, "life": 2.4, "pierce": 99, "size": 0.95, "desc": "A slow orb that rolls through everything."},
+	"vortex": {"name": "Void Vortex", "kind": "vortex", "el": "chaos", "mult": 0.35, "cost": 24, "cd": 8.0, "radius": 3.6, "dur": 3.0, "tick": 0.35, "pull": 2.6, "desc": "Drags enemies to its heart. Bosses resist."},
+	"gravespikes": {"name": "Grave Spikes", "kind": "line", "el": "chaos", "mult": 1.5, "cost": 15, "cd": 2.5, "count": 6, "radius": 0.9, "rays": 3, "desc": "Three lines of bone burst from the ground."},
+	"soulsiphon": {"name": "Soul Siphon", "kind": "chain", "el": "chaos", "mult": 1.3, "cost": 14, "cd": 2.0, "jumps": 3, "range": 8.0, "leech": 0.025, "desc": "Leaps between enemies and feeds you."},
+	"stoneskin": {"name": "Stone Skin", "kind": "buff", "el": "phys", "cost": 18, "cd": 14.0, "dur": 6.0, "buff": {"guard": 0.35, "armor": 0.5}, "desc": "Take much less damage for a while."},
+	"secondwind": {"name": "Second Wind", "kind": "buff", "el": "cold", "cost": 22, "cd": 16.0, "dur": 4.0, "buff": {"move": 0.25}, "heal": 0.3, "desc": "Restore life at once and move faster."},
+}
+
+# shown first on the skill screen: each class's own four, then ones that suit it
+const RECOMMENDED = {
+	"reaver": ["cleave", "earthsplit", "warleap", "roar", "whirlwind", "groundslam", "reap", "stoneskin", "secondwind", "spearthrow"],
+	"strider": ["splitarrow", "pierceshot", "arrowrain", "snaretrap", "spearthrow", "iceshards", "frostwall", "thundercall", "secondwind", "vortex"],
+	"arcanist": ["fireball", "frostnova", "chainspark", "meteor", "blizzard", "starfall", "balllightning", "flamewall", "iceshards", "stoneskin"],
+	"warden": ["judgement", "sunlance", "consecrate", "idol", "groundslam", "thundercall", "flamewall", "stoneskin", "starfall", "secondwind"],
+	"shade": ["shadowstep", "bladefan", "miasma", "echo", "reap", "vortex", "gravespikes", "soulsiphon", "iceshards", "secondwind"],
+	"brawler": ["flurry", "skykick", "shockwave", "innerfire", "whirlwind", "groundslam", "stoneskin", "secondwind", "reap", "thundercall"],
 }
 
 # Weapon families: base damage, attacks per second and how the basic attack works.

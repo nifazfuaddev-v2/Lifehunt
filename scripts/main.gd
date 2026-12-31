@@ -23,7 +23,7 @@ const H = preload("res://scripts/hunt.gd")
 const Hubs = preload("res://scripts/hubs.gd")
 const Q = preload("res://scripts/quests.gd")
 
-const VERSION = 13  # both sides must match
+const VERSION = 14  # both sides must match
 
 var hero = null
 var world = null
@@ -153,6 +153,7 @@ func claim_quest(id) -> bool:
 	mine["paid"] = true
 	hero.quests[id] = mine
 	hero.gold += pay.gold
+	if pay.gem > 0: gain("gem", pay.gem)
 	var item = Hero.unique_item(pay.unique, pay.ilvl) if pay.unique != "" else Hero.roll_item(pay.ilvl, 0.5, "", 2)
 	hero.bag.append(item)
 	gain("xp", pay.xp)
@@ -290,6 +291,10 @@ func _on_reward(peer, kind, value):
 func gain(kind, value):
 	match kind:
 		"gold": hero.gold += value
+		"gem":
+			hero.gems += value
+			hud.add_message("Skill Gem found  (press K)", Color(0.5, 1.0, 0.85))
+			sfx.play("level")
 		"quest":
 			for line in Q.note(hero, value[0], value[1]):
 				hud.add_message(line, Color(0.7, 0.95, 0.6))
@@ -308,9 +313,6 @@ func gain(kind, value):
 				p.mana = hero.st.mana
 				world.texts.append({"pos": p.pos, "text": "LEVEL %d" % hero.level, "color": Color(1, 0.9, 0.4), "t": 0.9, "big": true})
 				sfx.play("level")
-				var i = D.SKILL_UNLOCK.find(hero.level)
-				if i >= 0:
-					hud.add_message("New skill: " + D.SKILLS[D.CLASSES[hero.cls].skills[i]].name, Color(0.6, 0.9, 1.0))
 
 func record_hunt(n):
 	hero.hunt_best = maxi(hero.hunt_best, n)
@@ -325,6 +327,7 @@ func record_kill(id):
 	var first_end = id == "last" and not id in hero.killed
 	if not id in hero.killed:
 		hero.killed.append(id)
+		if D.ACTS.any(func(act): return act.areas.back() == id): gain("gem", 1)
 		var heart = B.heart_of(D.AREAS[id].boss)
 		if heart != "" and not hero.sandbox: hud.add_message("You claimed the %s  (press H)" % B.HEARTS[heart].name, B.HEARTS[heart].color)
 		if id == "gallows" and not hero.sandbox: hud.add_message("You can now Awaken  (press U)", Color(1, 0.75, 0.4))
@@ -450,6 +453,11 @@ func _read_hero(d):
 	for k in ["essence", "grown", "hearts", "parts", "quests"]:
 		if d.has(k) and not d[k] is Dictionary: return null
 	if not d.get("gifts", []) is Array: return null
+	var learned = d.get("learned")
+	var bar = d.get("slots")
+	if not learned is Array or learned.any(func(x): return not D.SKILLS.has(x)): return null
+	if not bar is Array or bar.size() != 4 or bar.any(func(x): return not (x is String and (x == "" or x in learned))): return null
+	if int(d.get("gems", 0)) < 0 or int(d.get("gems", 0)) > 200: return null
 	for key in d.get("grown", {}):
 		var parts = str(key).split("_")
 		if parts.size() != 2 or int(parts[0]) < 0 or int(parts[0]) > 2 or int(parts[1]) < 0 or int(parts[1]) > 4: return null
@@ -619,7 +627,7 @@ func _unhandled_input(ev):
 	if world == null: return
 	if menus.visible:
 		# hop between the character screens with their keys
-		var tabs = {KEY_I: "inventory", KEY_H: "hearts", KEY_P: "tree", KEY_U: "awaken"}
+		var tabs = {KEY_I: "inventory", KEY_H: "hearts", KEY_P: "tree", KEY_U: "awaken", KEY_K: "skills"}
 		var here = menus.current in tabs.values()
 		if menus.current == "map" and ev.physical_keycode == KEY_M:
 			menus.close()
@@ -627,7 +635,7 @@ func _unhandled_input(ev):
 		if here and tabs.has(ev.physical_keycode) and tabs[ev.physical_keycode] != menus.current:
 			menus.call("open_" + tabs[ev.physical_keycode])
 			return
-		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory") or (ev.physical_keycode == KEY_H and menus.current == "hearts") or (ev.physical_keycode == KEY_P and menus.current == "tree") or (ev.physical_keycode == KEY_U and menus.current == "awaken") or (ev.physical_keycode == KEY_J and menus.current == "quests")):
+		if menus.current != "dead" and (ev.physical_keycode == KEY_ESCAPE or (ev.physical_keycode == KEY_I and menus.current == "inventory") or (ev.physical_keycode == KEY_H and menus.current == "hearts") or (ev.physical_keycode == KEY_P and menus.current == "tree") or (ev.physical_keycode == KEY_U and menus.current == "awaken") or (ev.physical_keycode == KEY_J and menus.current == "quests") or (ev.physical_keycode == KEY_K and menus.current == "skills")):
 			menus.close()
 		return
 	match ev.physical_keycode:
@@ -638,6 +646,7 @@ func _unhandled_input(ev):
 		KEY_H: menus.open_hearts()
 		KEY_P: menus.open_tree()
 		KEY_U: menus.open_awaken()
+		KEY_K: menus.open_skills()
 		KEY_F: interact()
 		KEY_T: to_town()
 		KEY_1: _flask(0)

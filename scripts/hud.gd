@@ -10,7 +10,7 @@ const MapView = preload("res://scripts/mapview.gd")
 var minimap
 
 const KEYS = ["LMB", "RMB", "Q", "E", "R"]
-const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_map", "Map", "M"], ["m_quest", "Quests", "J"], ["m_portal", "Town portal", "T"], ["m_menu", "Menu", "Esc"]]
+const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_skills", "Skills", "K"], ["m_map", "Map", "M"], ["m_quest", "Quests", "J"], ["m_portal", "Town portal", "T"], ["m_menu", "Menu", "Esc"]]
 
 var game
 var font
@@ -49,10 +49,11 @@ func _press(i):
 		1: game.menus.open_hearts()
 		2: game.menus.open_tree()
 		3: game.menus.open_awaken()
-		4: game.menus.open_map()
-		5: game.menus.open_quests()
-		6: game.to_town()
-		7: game.menus.open_pause()
+		4: game.menus.open_skills()
+		5: game.menus.open_map()
+		6: game.menus.open_quests()
+		7: game.to_town()
+		8: game.menus.open_pause()
 
 func _bar_x(): return size.x / 2 - 5 * 66 / 2.0 - 3
 
@@ -65,8 +66,8 @@ func _layout():
 		var t = buttons[i]
 		t.visible = on
 		t.size = Vector2(36, 36)
-		# beside the skill bar, two rows of three
-		t.position = Vector2(x0 + 5 * 66 + 14 + (i % 4) * 40, size.y - 88 + (i / 4) * 40)
+		# beside the skill bar, two rows
+		t.position = Vector2(x0 + 5 * 66 + 14 + (i % 5) * 40, size.y - 88 + (i / 5) * 40)
 	for i in 5:
 		var t = slots[i]
 		t.visible = on
@@ -75,11 +76,12 @@ func _layout():
 		if not on: continue
 		var h = game.hero
 		var data = {"title": "Attack", "lines": [[null, "Your weapon's basic attack"]]}
-		if i > 0:
-			var sk = D.SKILLS[D.CLASSES[h.cls].skills[i - 1]]
+		if i > 0 and not h.skill_unlocked(i - 1):
+			data = {"title": "Empty slot", "lines": [[null, "Press K to choose a skill"]]}
+		elif i > 0:
+			var sk = D.SKILLS[h.skill_in(i - 1)]
 			data = {"title": sk.name, "color": D.ELEMENT_COLORS[sk.el], "lines": [[null, sk.desc], [U.icon("a_mana"), "%d mana" % sk.cost]]}
 			for id in h.hearts_in(i - 1): data.lines.append([U.icon("m_hearts"), B.HEARTS[id].name, B.HEARTS[id].color])
-			if not h.skill_unlocked(i - 1): data.sub = "Unlocks at level %d" % D.SKILL_UNLOCK[i - 1]
 		t.data = data
 		t.tooltip_text = data.title
 
@@ -154,25 +156,25 @@ func _draw():
 	_orb(Vector2(sz.x - 78, sz.y - 82), 58, me.mana / h.st.mana, Color(0.1, 0.25, 0.75), "%d / %d" % [floor(me.mana), h.st.mana])
 	# skill bar
 	var x0 = _bar_x()
-	var ids = D.CLASSES[h.cls].skills
-	draw_style_box(U.box(Color(0.04, 0.032, 0.032, 0.82), U.GOLD_DIM, 1, 8), Rect2(x0 - 96, sz.y - 92, 5 * 66 + 96 + 174, 86))
+	draw_style_box(U.box(Color(0.04, 0.032, 0.032, 0.82), U.GOLD_DIM, 1, 8), Rect2(x0 - 96, sz.y - 92, 5 * 66 + 96 + 214, 86))
 	for i in 5:
 		var r = Rect2(x0 + i * 66, sz.y - 80, 60, 60)
 		var tex = U.icon("w_" + h.gear.weapon.type)
 		var color = U.INK
 		var locked = false
 		var poor = false
-		if i > 0:
-			var sk = D.SKILLS[ids[i - 1]]
-			tex = U.icon("s_" + ids[i - 1])
+		if i > 0 and not h.skill_unlocked(i - 1):
+			locked = true
+		elif i > 0:
+			var sk = D.SKILLS[h.skill_in(i - 1)]
+			tex = U.icon("s_" + h.skill_in(i - 1))
 			color = D.ELEMENT_COLORS[sk.el]
-			locked = not h.skill_unlocked(i - 1)
-			poor = me.mana < sk.cost and not locked and not "ravenous" in h.hearts_in(i - 1)
+			poor = me.mana < sk.cost and not "ravenous" in h.hearts_in(i - 1)
 		var hover = slots[i].visible and slots[i].is_hovered()
 		draw_style_box(U.box(Color(0.1, 0.085, 0.085) if not locked else Color(0.06, 0.055, 0.055), U.GOLD if hover else (color.darkened(0.35) if not locked else Color(0.22, 0.2, 0.18)), 2, 6), r)
 		if locked:
-			draw_texture_rect(U.icon("m_lock"), Rect2(r.get_center() - Vector2(13, 18), Vector2(26, 26)), false, Color(0.35, 0.33, 0.3))
-			_text(r.get_center() + Vector2(0, 22), "Lv %d" % D.SKILL_UNLOCK[i - 1], U.FAINT, 13)
+			draw_texture_rect(U.icon("m_skills"), Rect2(r.get_center() - Vector2(13, 18), Vector2(26, 26)), false, Color(0.35, 0.33, 0.3))
+			_text(r.get_center() + Vector2(0, 22), "Empty", U.FAINT, 13)
 		else:
 			draw_texture_rect(tex, Rect2(r.position + Vector2(10, 9), Vector2(40, 40)), false, color.darkened(0.6) if poor else color)
 			if poor: draw_rect(Rect2(r.position + Vector2(3, 53), Vector2(54, 4)), Color(0.15, 0.3, 0.9))

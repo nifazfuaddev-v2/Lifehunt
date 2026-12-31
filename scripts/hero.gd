@@ -27,6 +27,9 @@ var hearts = {}  # skill index "0".."3" -> list of heart ids
 var awakening = ""
 var gifts = []  # indices of the Awakening gifts taken
 var sandbox = false  # test hunter: everything unlocked
+var learned = []  # skill ids this hunter knows
+var slots = ["", "", "", ""]  # the skills on RMB, Q, E, R
+var gems = 0  # unused Skill Gems
 var parts = {}  # monster parts and boss trophies -> how many
 var gear = {}
 var bag = []
@@ -233,6 +236,8 @@ func create(new_cls, new_name, new_slot):
 	if cls == "strider":
 		gear["offhand"] = _base_item("quiver", "quiver", 1)
 	gear["charm1"] = {"name": "Mercy Charm", "slot": "charm", "type": "mercy", "rarity": 1, "ilvl": 1, "stats": {}}
+	learned = D.CLASSES[cls].skills.slice(0, 2)
+	slots = [learned[0], learned[1], "", ""]
 	recalc()
 
 func xp_needed():
@@ -407,6 +412,8 @@ func make_sandbox(at_level = 24):
 	gold = 300 * at_level + 1000
 	for k in B.ESSENCE: essence[k] = 300
 	unlocked = D.AREAS.keys()
+	learned = D.SKILLS.keys()
+	slots = D.CLASSES[cls].skills.duplicate()
 	for s in ["weapon", "body", "helm", "boots", "gloves", "amulet"]:
 		var it = roll_item(at_level - 2, 0.0, "shield" if s == "offhand" else s, 2)
 		if s == "weapon":
@@ -421,11 +428,60 @@ func make_sandbox(at_level = 24):
 func hunt_open():
 	return sandbox or "last" in killed
 
+# is there a skill in this slot?
 func skill_unlocked(i):
-	return level >= D.SKILL_UNLOCK[i]
+	return slots[i] != ""
+
+func skill_in(i) -> String:
+	return slots[i]
+
+# spend a Skill Gem; the new skill takes the first free slot
+func learn(id) -> bool:
+	if gems <= 0 or id in learned or not D.SKILLS.has(id): return false
+	gems -= 1
+	learned.append(id)
+	var free = slots.find("")
+	if free >= 0: slots[free] = id
+	return true
+
+# putting a skill that is already slotted swaps the two
+func set_slot(i, id) -> bool:
+	if not id in learned or i < 0 or i > 3: return false
+	var j = slots.find(id)
+	if j >= 0: slots[j] = slots[i]
+	slots[i] = id
+	return true
+
+func forget_cost() -> int:
+	return BAL.FORGET_GOLD * level
+
+# gives the gem back
+func forget(id) -> bool:
+	if not id in learned or gold < forget_cost(): return false
+	gold -= forget_cost()
+	learned.erase(id)
+	var j = slots.find(id)
+	if j >= 0: slots[j] = ""
+	gems += 1
+	return true
+
+# characters from before Skill Gems keep what they had, and get gems for what they have done
+func _grant_skills():
+	const UNLOCK = [1, 2, 5, 8]
+	learned = []
+	slots = ["", "", "", ""]
+	for i in 4:
+		if level >= UNLOCK[i]:
+			learned.append(D.CLASSES[cls].skills[i])
+			slots[i] = D.CLASSES[cls].skills[i]
+	gems = 2
+	for id in quests:
+		if quests[id] is Dictionary and quests[id].get("paid", false) and Q.gem_for(id) > 0: gems += 1
+	for act in D.ACTS:
+		if act.areas.back() in killed: gems += 1
 
 # ---------- saving ----------
-const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills", "hub", "quests"]
+const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills", "hub", "quests", "learned", "slots", "gems"]
 
 static func sell_price(item) -> int:
 	return price(item) / 3
@@ -443,7 +499,8 @@ func from_dict(d):
 	for f in FIELDS:
 		if d.has(f): set(f, d[f])
 	level = int(level); xp = int(xp); gold = int(gold)
-	hunt_best = int(hunt_best); hunt_kills = int(hunt_kills)
+	hunt_best = int(hunt_best); hunt_kills = int(hunt_kills); gems = int(gems)
+	if not d.has("learned"): _grant_skills()
 	for k in B.ESSENCE: essence[k] = int(essence.get(k, 0))
 	for k in grown: grown[k] = int(grown[k])
 	gifts = gifts.map(func(i): return int(i))

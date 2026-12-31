@@ -37,7 +37,7 @@ func _ready():
 	var errors = 0
 	# every class, every skill, every area, every boss move
 	for cls in D.CLASSES:
-		g.new_character(cls, "", 0)
+		g.new_character(cls, "", 0); teach()
 		g.hero.gain_xp(200000)
 		var kinds = 0
 		for id in D.AREAS:
@@ -98,7 +98,7 @@ func _ready():
 # every Heart on every skill, every Awakening gift, every tree fruit
 func builds():
 	for cls in D.CLASSES:
-		g.new_character(cls, "", 0, 24)
+		g.new_character(cls, "", 0, 24); teach()
 		var h = g.hero
 		assert(h.sandbox and h.owned_hearts().size() == B.HEARTS.size(), "test hunter")
 		var fight = func(seconds):
@@ -154,8 +154,13 @@ func builds():
 	var up = Hero.new(); up.from_dict(d)
 	assert(up.essence.blood == 60 and up.owned_hearts().size() == 2 and up.gift_limit() == 2, "old save")
 
+# the older checks use all four class skills
+func teach():
+	g.hero.learned = D.CLASSES[g.hero.cls].skills.duplicate()
+	g.hero.slots = g.hero.learned.duplicate()
+
 func stage4():
-	g.new_character("reaver", "Four", 0)
+	g.new_character("reaver", "Four", 0); teach()
 	g.hero.gain_xp(20000); g.world.local.refill()
 	# every area has its beast and lamp, on open floor, and every beast move works
 	for id in D.AREAS:
@@ -278,7 +283,7 @@ func stage5():
 			if not n in open: open.append(n)
 	assert(open.size() == D.AREAS.size(), "all areas connect")
 	# each kind of monster does its thing
-	g.new_character("warden", "Five", 0, 24)
+	g.new_character("warden", "Five", 0, 24); teach()
 	for type in D.MONSTERS:
 		g.enter("sinkhole")
 		var w = g.world
@@ -328,7 +333,7 @@ func stage5():
 	print("stage 5 ok")
 
 func screens5():
-	g.new_character("shade", "Rani", 0, 24)
+	g.new_character("shade", "Rani", 0, 24); teach()
 	g.menus.open_waypoint(); await shot("way5")
 	g.menus.open_hearts(); await shot("hearts5")
 	g.menus.open_smith("relic"); await shot("smith5")
@@ -351,7 +356,7 @@ func screens5():
 		await shot("art_" + id)
 
 func screens4():
-	g.new_character("reaver", "Bhim", 0, 24)
+	g.new_character("reaver", "Bhim", 0, 24); teach()
 	g.menus.open_smith("relic"); await shot("smith_relic")
 	g.menus.open_smith("temper"); await shot("smith_temper")
 	g.menus.open_smith("imbue"); await shot("smith_imbue")
@@ -370,7 +375,7 @@ func screens4():
 	await shot("beast")
 
 func screens():
-	g.new_character("arcanist", "Mira", 0, 24)
+	g.new_character("arcanist", "Mira", 0, 24); teach()
 	for i in 3:
 		g.hero.grow(i, 0, 0); g.hero.grow(i, 1, 0)
 	g.hero.grow(0, 2, 1); g.hero.grow(2, 2, 0)
@@ -396,7 +401,7 @@ func screens():
 # A simple bot with starter-to-expected gear: walks the area, fights, circles the boss.
 func balance():
 	for cls in D.CLASSES:
-		g.new_character(cls, "", 0)
+		g.new_character(cls, "", 0); teach()
 		var report = []
 		for id in (D.AREAS.keys().slice(24) if "late" in OS.get_cmdline_user_args() else D.AREAS.keys()):
 			var want = D.AREAS[id].level
@@ -445,14 +450,14 @@ func balance():
 
 # ---------- Stage 7 ----------
 func stage7(shots = false):
-	g.new_character("warden", "", 0)
+	g.new_character("warden", "", 0); teach()
 	assert(not g.hero.hunt_open(), "hunt starts closed")
 	for id in D.AREAS:
 		if id != "last": g.hero.killed.append(id)
 	g.record_kill("last")
 	assert(g.hero.hunt_open() and g.menus.current == "ending", "ending opens the hunt")
 	if shots: await shot("s7_ending")
-	g.new_character("arcanist", "Test", 0, 50)
+	g.new_character("arcanist", "Test", 0, 50); teach()
 	var H = load("res://scripts/hunt.gd")
 	g.enter("town")
 	g.world.local.pos = Vector2(21, 20.5)
@@ -528,7 +533,7 @@ func stage7(shots = false):
 	print("stage 7 ok")
 
 func overhaul1():
-	g.new_character("warden", "", 0)
+	g.new_character("warden", "", 0); teach()
 	g.enter("town")
 	var w = g.world
 	var me = w.local

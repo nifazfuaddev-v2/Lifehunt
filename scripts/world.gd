@@ -555,6 +555,7 @@ func open_chest(p):
 			_drop({"item": Hero.roll_item(lv + (1 if rare else 0), q.hero.st.rarity + (0.6 if rare else 0.0), "", rar), "owner": q.id}, l.pos)
 		if rare:
 			for k in C.PARTS: reward.emit(q.id, "part", [k, 1])
+			if not vault and randf() < BAL.GEM_CHEST: reward.emit(q.id, "gem", 1)
 		if vault:
 			var name = Q.from("vault", area_id)
 			if name != "" and randf() < BAL.UNIQUE_VAULT: _drop({"item": Hero.unique_item(name, lv + 1), "owner": q.id}, l.pos)
@@ -711,7 +712,7 @@ func cast(p, slot, target, echo = false):
 		emit_sound("swing")
 		return true
 	if not hero.skill_unlocked(slot - 1): return false
-	var s = D.SKILLS[D.CLASSES[hero.cls].skills[slot - 1]]
+	var s = D.SKILLS[hero.skill_in(slot - 1)]
 	var hearts = hero.hearts_in(slot - 1)
 	var h = ",".join(hearts)  # travels with every hit this cast makes
 	var by_life = "ravenous" in hearts
@@ -748,7 +749,7 @@ func cast(p, slot, target, echo = false):
 		kind = "none"
 	match kind:
 		"arc":
-			_arc(p, aim, radius, s.arc, mult, el, h)
+			_leech(p, s, _arc(p, aim, radius, s.arc, mult, el, h))
 			if st.aftershock > 0:
 				zones.append(_blast(p.pos + aim * radius * 0.6, radius * 0.7, 0.35, mult * 0.5, el, p.id, h))
 		"proj":
@@ -762,8 +763,11 @@ func cast(p, slot, target, echo = false):
 					off = lerp(-spread / 2.0, spread / 2.0, float(i) / (n - 1))
 				_fire(p.id, p.pos, aim.rotated(off), s.speed, mult, el, s, h, int(st.pierce), size)
 		"line":
-			for i in s.count:
-				zones.append(_blast(p.pos + aim * (1.2 + i * 1.1), radius, 0.07 * i, mult, el))
+			var rays = s.get("rays", 1)
+			for r in rays:
+				var way = aim.rotated((r - (rays - 1) / 2.0) * 0.45)
+				for i in s.count:
+					zones.append(_blast(p.pos + way * (1.2 + i * 1.1), radius, 0.07 * i, mult, el))
 		"leap", "dash":
 			var dest = p.pos
 			var max_d = min(p.pos.distance_to(target), s.range) if s.kind == "leap" else s.range
@@ -789,9 +793,27 @@ func cast(p, slot, target, echo = false):
 			for k in s.buff: buff[k] = s.buff[k] * power
 			p.buffs.append({"stats": buff, "t": s.dur * (1.0 + (st.buff_dur + st.dur) / 100.0), "name": s.name, "color": D.ELEMENT_COLORS[el]})
 			add_fx({"kind": "ring", "pos": p.pos, "radius": 2.0, "color": D.ELEMENT_COLORS[el], "t": 0.4, "max": 0.4})
+			if s.has("heal"): p.life = min(st.life, p.life + st.life * s.heal)
+		"follow":
+			zones.append({"pos": p.pos, "radius": radius, "delay": 0.0, "dur": dur, "tick": s.tick, "next": 0.0, "mult": mult, "el": el, "hostile": false, "heal": 0.0, "follow": p.id})
+		"vortex":
+			zones.append({"pos": reach, "radius": radius, "delay": 0.0, "dur": dur, "tick": s.tick, "next": 0.0, "mult": mult, "el": el, "hostile": false, "heal": 0.0, "pull": s.pull})
+		"wall":
+			var side = aim.orthogonal()
+			for i in s.count:
+				var at = reach + side * (i - (s.count - 1) / 2.0) * 0.9 * size
+				if not solid(at):
+					zones.append({"pos": at, "radius": radius, "delay": 0.0, "dur": dur, "tick": s.tick, "next": 0.0, "mult": mult, "el": el, "hostile": false, "heal": 0.0, "freeze": s.get("freeze", 0.0)})
+		"volley":
+			var prey = []
+			if s.get("seek", false): prey = enemies.filter(func(e): return e.pos.distance_to(reach) < s.spread and sees(p.pos, e.pos))
+			for i in s.count:
+				var at = reach + Vector2.from_angle(randf() * TAU) * sqrt(randf()) * s.spread * size
+				if not prey.is_empty(): at = prey[i % prey.size()].pos
+				zones.append(_blast(at, radius, 0.25 + 0.14 * i, mult, el))
 		"zone":
 			var at = p.pos if s.get("self", false) else reach
-			zones.append({"pos": at, "radius": radius, "delay": 0.0, "dur": dur, "tick": s.tick, "next": 0.0, "mult": mult, "el": el, "hostile": false, "heal": s.get("heal", 0.0)})
+			zones.append({"pos": at, "radius": radius, "delay": 0.0, "dur": dur, "tick": s.tick, "next": 0.0, "mult": mult, "el": el, "hostile": false, "heal": s.get("heal", 0.0), "chill": s.get("chill", false)})
 		"trap":
 			for i in 1 + int(min(1, st.extra_deploy)):
 				zones.append({"pos": reach + Vector2(i * 1.4, -i * 1.4) if not solid(reach + Vector2(i * 1.4, -i * 1.4)) else reach, "radius": radius, "delay": 0.0, "dur": 12.0, "trap": true, "arm": 0.4, "mult": mult, "el": el, "hostile": false})
@@ -800,7 +822,8 @@ func cast(p, slot, target, echo = false):
 			for e in enemies.duplicate():
 				if e.pos.distance_to(p.pos) < radius + e.r:
 					damage_enemy(p, e, mult, el, h)
-					e.frozen = s.get("freeze", 0.0) * (0.3 if e.boss or e.beast else 1.0)
+					if s.has("freeze"): e.frozen = s.freeze * (0.3 if e.boss or e.beast else 1.0)
+					if s.has("knock") and not (e.boss or e.beast): e.pos = slide(e.pos, (e.pos - p.pos).normalized() * s.knock, e.r)
 		"chain":
 			var from = p.pos
 			var hit = []
@@ -818,6 +841,7 @@ func cast(p, slot, target, echo = false):
 				add_fx({"kind": "beam", "a": from, "b": best.pos, "color": D.ELEMENT_COLORS[el], "t": 0.18, "max": 0.18})
 				from = best.pos
 				damage_enemy(p, best, mult * pow(0.9, j), el, h)
+			_leech(p, s, hit.size())
 			if hit.is_empty():
 				add_fx({"kind": "beam", "a": p.pos, "b": reach, "color": D.ELEMENT_COLORS[el], "t": 0.18, "max": 0.18})
 		"blast":
@@ -859,16 +883,24 @@ func cast(p, slot, target, echo = false):
 func _blast(p, radius, delay, mult, el, src = 0, heart = ""):
 	return {"pos": p, "radius": radius, "delay": delay, "total": delay, "dur": 0.0, "blast": true, "mult": mult, "el": el, "hostile": false, "src": src, "heart": heart}
 
+# life back for each enemy a draining skill touches
+func _leech(p, s, hits):
+	if s.has("leech") and hits > 0: p.life = min(p.hero.st.life, p.life + p.hero.st.life * minf(0.12, hits * s.leech))
+
+# returns how many were hit
 func _arc(p, aim, radius, width, mult, el, h):
+	var hits = 0
 	add_fx({"kind": "arc", "pos": p.pos, "dir": aim, "radius": radius, "width": width, "color": D.ELEMENT_COLORS[el], "t": 0.15, "max": 0.15})
 	for e in enemies.duplicate():
 		var d = e.pos - p.pos
 		if d.length() < radius + e.r and (d.length() < 0.8 or abs(aim.angle_to(d)) < width / 2.0) and sees(p.pos, e.pos):
 			damage_enemy(p, e, mult, el, h)
+			hits += 1
+	return hits
 
 func _fire(src, from, dir, speed, mult, el, s, h = "", pierce = 0, size = 1.0):
 	shots.append({"src": src, "pos": from + dir * 0.4, "vel": dir * speed, "mult": mult, "el": el, "hostile": false, "pierce": s.get("pierce", 0) + pierce,
-		"explode": s.get("explode", 0.0) * size, "r": s.get("size", 0.25), "life": s.get("life", 1.1), "hit": [], "heart": h})
+		"explode": s.get("explode", 0.0) * size, "r": s.get("size", 0.25), "life": s.get("life", 1.1), "hit": [], "heart": h, "chill": s.get("chill", false)})
 
 # ---------- damage to monsters, loot ----------
 func damage_enemy(p, e, mult, el, h = ""):
@@ -1663,6 +1695,7 @@ func _update_shots(dt):
 			for e in enemies.duplicate():
 				if e.id in s.hit or e.pos.distance_to(s.pos) > e.r + s.r: continue
 				s.hit.append(e.id)
+				if s.get("chill", false): e.chill = 2.0
 				if s.explode <= 0.0: damage_enemy(players.get(s.src), e, s.mult, s.el, s.heart)
 				if s.pierce > 0: s.pierce -= 1
 				else:
@@ -1701,6 +1734,17 @@ func _update_zones(dt):
 			zones.erase(z)
 			continue
 		z.dur -= dt
+		if z.has("follow"):
+			var owner_p = players.get(z.follow)
+			if owner_p == null or owner_p.down:
+				zones.erase(z)
+				continue
+			z.pos = owner_p.pos
+		if z.has("pull"):
+			for e in enemies:
+				var to = z.pos - e.pos
+				if not (e.boss or e.beast) and to.length() > 0.4 and to.length() < z.radius + e.r:
+					e.pos = slide(e.pos, to.normalized() * minf(z.pull * dt, to.length()), e.r)
 		if z.has("wave"):
 			z.radius += 6.0 * dt
 			for p in players.values():
@@ -1729,7 +1773,10 @@ func _update_zones(dt):
 					_hurt_around(z.pos, z.radius, z.dmg, z.el)
 				else:
 					for e in enemies.duplicate():
-						if e.pos.distance_to(z.pos) < z.radius + e.r: damage_enemy(players.get(z.src), e, z.mult, z.el, z.get("heart", ""))
+						if e.pos.distance_to(z.pos) >= z.radius + e.r: continue
+						if z.get("chill", false): e.chill = 2.0
+						if z.get("freeze", 0.0) > 0.0 and not (e.boss or e.beast): e.frozen = max(e.frozen, z.freeze)
+						damage_enemy(players.get(z.src), e, z.mult, z.el, z.get("heart", ""))
 					if z.heal > 0.0:
 						for p in players.values():
 							if not p.down and p.pos.distance_to(z.pos) < z.radius:
