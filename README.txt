@@ -1,4 +1,4 @@
-LIFEHUNT  -  Open World, stage 7
+LIFEHUNT  -  Round 3, stage 1
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,16 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+ROUND 3, STAGE 1: FIXES AND THE STASH
+- Boss portals now open a few steps from the boss, and loot and chests are picked before the portal.
+- Every hub has a Stash chest (press F). 120 slots, shared by all your hunters on this PC.
+  Click an item to move it, or use "Store everything".
+- Sprinting has no limit. The stamina bar is gone.
+- Monsters: 50% more life and 30% more damage. Bosses: 2.2 times the life, 30% more damage.
+  Both climb further with area level, up to another 60% life and 30% damage at level 40.
+- The map no longer shows the star cluster that marked scenery.
+- Co-op: everyone needs this version.
 
 OPEN WORLD, STAGE 7: THE PASSIVE TREE
 - Press P. One tree of 132 passive nodes for everyone; each class starts in its own sector.
@@ -156,7 +166,7 @@ OVERHAUL, PART 1: THE UNDERWORLD
   New art        The village and Act 1 are now in 3D: new heroes, monsters,
                  bosses and Greek underworld maps, with animations.
                  Later parts rebuilt the other acts.
-  Sprint         Hold Shift. The green bar above the skills is your stamina.
+  Sprint         Hold Shift, for as long as you like.
   Solid bodies   No more walking through villagers, monsters or bosses.
   No touch harm  Only attacks hurt. Watch for the red arc or circle.
   Graphics       Esc menu: Graphics Low / Medium / High, and an FPS counter.

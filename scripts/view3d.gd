@@ -260,6 +260,7 @@ func clear():
 	if scenery: scenery.queue_free()
 	snow = null
 	stands = {}
+	stash_chest = null
 	scenery = null
 	built = null
 	for a in actors.values(): a.queue_free()
@@ -523,6 +524,16 @@ func _flush_batch():
 const PROP_MODELS = {"waypoint": ["waypoint", "waypoint"], "checkpoint": ["checkpoint", "checkpoint"],
 	"chest": ["chest_shut", "chest_open"], "rare_chest": ["rare_chest_shut", "rare_chest_open"], "vault_chest": ["rare_chest_shut", "rare_chest_open"]}
 var stands := {}  # prop index -> node
+var stash_chest: MeshInstance3D
+
+# one chest, moved into whichever hub you are in
+func _hub_stash():
+	if stash_chest == null or not is_instance_valid(stash_chest):
+		stash_chest = MeshInstance3D.new()
+		stash_chest.mesh = prop_mesh("rare_chest_shut")
+		stash_chest.position = at(Hubs.STASH)
+		stash_chest.scale = Vector3.ONE * 1.35
+		scenery.add_child(stash_chest)
 
 func _stand(i: int, l: Dictionary, world):
 	var names = PROP_MODELS[l.kind]
@@ -1099,6 +1110,9 @@ func sync(world, dt: float, shake: float):
 		orb(at(w, 2.0 + sin(world.time * 2) * 0.12), 0.2, Color(0.2, 0.55, 1.0), 1.6)
 		lamp(at(w, 2.0), Color(0.35, 0.65, 1.0), 2.0, 5.0)
 		mark(Hubs.DRUM, 1.0, Color(0.9, 0.15, 0.1, 0.6), 0.84)
+		_hub_stash()
+		mark(Hubs.STASH, 0.9, Color(1.0, 0.78, 0.3, 0.6), 0.84)
+		lamp(at(Hubs.STASH, 1.6), Color(1.0, 0.75, 0.35), 1.2, 3.5)
 	for key in actors.keys():
 		if alive.has(key): continue
 		var act = actors[key]

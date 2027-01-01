@@ -10,6 +10,7 @@ const SPAWN = Vector2(16, 19)
 const WAYPOINT = Vector2(16, 15.5)
 const DRUM = Vector2(21, 19.5)
 const PORTAL = Vector2(17, 24.5)
+const STASH = Vector2(18.75, 17.25)
 
 # [id, name, what they are, model, icon, x, y, greeting, greeting once the act is won, [[topic, answer]...], [topic, answer] once won]
 const PEOPLE = {

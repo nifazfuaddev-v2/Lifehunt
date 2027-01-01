@@ -1,19 +1,24 @@
 extends RefCounted
 # The numbers to change when balancing. 1.0 means "as designed".
 
-const ENEMY_LIFE = 1.0      # ordinary monsters
-const ENEMY_DAMAGE = 1.0    # every monster and boss hit
-const BOSS_LIFE = 1.0
+const ENEMY_LIFE = 1.5      # ordinary monsters
+const ENEMY_DAMAGE = 1.3    # every monster and boss hit
+const BOSS_LIFE = 2.2
+# extra toughness that builds up with area level, full from level LATE_LEVEL
+const LATE_LIFE = 0.6       # +60% monster and boss life
+const LATE_DAMAGE = 0.3     # +30% damage
+const LATE_LEVEL = 40
+
+static func late(level, bonus) -> float:
+	return 1.0 + bonus * clampf((level - 1.0) / (LATE_LEVEL - 1), 0.0, 1.0)
 const BEAST_LIFE = 7.0      # Marked Beast life, times the life of its kind
 const XP = 1.0
 const XP_ABOVE = 0.18       # experience lost per level you are above the area (past the first)
 const XP_BELOW = 0.2        # experience gained per level you are below it
 const REFUND_GOLD = 10  # per character level, to refund a passive node
 
-# sprinting (hold Shift)
+# sprinting (hold Shift), with no limit
 const SPRINT_SPEED = 1.55
-const SPRINT_TIME = 4.0    # seconds of sprint from a full bar
-const SPRINT_REFILL = 5.0  # seconds to fill it again
 
 # the Hunt (endgame)
 const HUNT_QUARRY_LIFE = 600000.0  # life of a quarry at level 57, before night and level

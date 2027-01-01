@@ -190,10 +190,6 @@ func _draw():
 			for j in fitted.size():
 				draw_circle(r.position + Vector2(9 + j * 13, 1), 5.5, B.HEARTS[fitted[j]].color)
 		_text(Vector2(r.get_center().x, r.end.y + 12), KEYS[i], U.FAINT, 12)
-	# stamina for sprinting (Shift)
-	var bar = Rect2(x0, sz.y - 88, 324, 4)
-	draw_rect(bar, Color(0, 0, 0, 0.8))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * me.stamina, 4)), Color(0.65, 0.3, 0.25) if me.winded else Color(0.6, 0.75, 0.3))
 	# flasks
 	for i in 2:
 		var p = Vector2(x0 - 86 + i * 40, sz.y - 80)

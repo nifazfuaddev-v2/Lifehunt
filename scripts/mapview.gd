@@ -2,6 +2,7 @@ extends Control
 # The explored part of an area, turned to match the camera.
 
 const U = preload("res://scripts/ui.gd")
+const Hubs = preload("res://scripts/hubs.gd")
 
 var world
 var k := 1.0          # screen pixels per tile
@@ -57,7 +58,7 @@ func _draw():
 			"checkpoint": _icon("m_checkpoint", spot(l.pos), s, Color(0.55, 0.85, 1.0) if l.used else Color(0.5, 0.5, 0.55))
 			"track": if not l.used: _icon("m_hunt", spot(l.pos), s, Color(0.75, 0.9, 1.0))
 			_: if not l.used: draw_circle(spot(l.pos), 3, Color(1.0, 0.7, 0.25))
-	if world.landmark != null and _seen(world.landmark): _icon("m_star", spot(world.landmark), s * 1.1, Color(0.95, 0.9, 0.75))
+	if world.is_town: _icon("m_chest", spot(Hubs.STASH), s, Color(1.0, 0.82, 0.35))
 	for e in world.enemies:
 		if e.beast and _seen(e.pos): draw_circle(spot(e.pos), 4, Color(0.95, 0.3, 0.55))
 	var lair = Vector2(world.rooms.back().get_center())

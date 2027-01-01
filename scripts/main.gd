@@ -23,7 +23,7 @@ const H = preload("res://scripts/hunt.gd")
 const Hubs = preload("res://scripts/hubs.gd")
 const Q = preload("res://scripts/quests.gd")
 
-const VERSION = 16  # both sides must match
+const VERSION = 17  # both sides must match
 
 var hero = null
 var world = null
@@ -557,12 +557,12 @@ func interaction():
 		if n != null: return n.role if n.role != "" else "talk"
 		if p.pos.distance_to(Hubs.WAYPOINT) < 2.0: return "waypoint"
 		if p.pos.distance_to(Hubs.DRUM) < 2.0: return "drum"
+		if p.pos.distance_to(Hubs.STASH) < 1.9: return "stash"
 		if (parked != null or (is_client() and world.portal != null)) and p.pos.distance_to(Hubs.PORTAL) < 2.0: return "return"
-	elif world.portal != null and p.pos.distance_to(world.portal) < 2.0:
-		return "portal"
 	if world.item_near(p) != null: return "item"
 	if not world.is_town:
 		if world.chest_near(p) != null: return "chest"
+		if world.portal != null and p.pos.distance_to(world.portal) < 2.0: return "portal"
 		if world.point_near(p) >= 0: return "point"
 	return ""
 
@@ -578,6 +578,7 @@ func prompt():
 		"smith": return "F  -  Craft with " + world.npc_near(p).name
 		"talk": return "F  -  Talk to " + world.npc_near(p).name
 		"drum": return "F  -  Beat the Hunt Drum"
+		"stash": return "F  -  Open your stash"
 		"waypoint": return "F  -  Travel"
 		"return": return "F  -  Return to " + parked.area.name
 		"portal": return "F  -  Go to " + Hubs.NAMES[Hubs.act(home_hub() if world.area_id == "hunt" else hub_for(world.area_id))] + "  " + ("(the drum has new quarries)" if world.area_id == "hunt" else "(the waypoint has the next area)")
@@ -592,6 +593,7 @@ func interact():
 	var what = interaction()
 	if what == "vendor": menus.open_vendor()
 	elif what == "smith": menus.open_smith()
+	elif what == "stash": menus.open_stash()
 	elif what == "talk": menus.open_talk(world.npc_near(world.local))
 	elif what == "point": menus.open_map()
 	elif what == "chest":

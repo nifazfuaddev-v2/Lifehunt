@@ -155,6 +155,7 @@ func _overlay():
 			if mark != "": _label(three.project(n.pos, 3.0), mark, Color(0.45, 1.0, 0.45) if mark == "?" else Color(1.0, 0.82, 0.25), 28)
 		_label(three.project(Hubs.WAYPOINT, 2.7), "Waypoint", Color(0.55, 0.8, 1.0), 15)
 		_label(three.project(Hubs.DRUM, 2.2), "Hunt Drum", Color(1.0, 0.55, 0.45), 15)
+		_label(three.project(Hubs.STASH, 1.8), "Stash", Color(1.0, 0.82, 0.35), 15)
 	if world.portal != null: _label(three.project(world.portal, 2.4), "Portal", Color(0.8, 0.65, 1.0), 14)
 	for l in world.props:
 		if l.pos.distance_to(me.pos) >= 9.0: continue

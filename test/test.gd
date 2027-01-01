@@ -544,17 +544,15 @@ func overhaul1():
 	me.pos = Vector2(8, 19.5)
 	for i in 80: w.move_player(me, 0.033, Vector2(1, 0))
 	assert(me.pos.x < 10.0, "npc blocks")
-	# sprint is faster, runs dry, and refills
-	me.pos = Vector2(12, 18); me.stamina = 1.0
+	# sprint is faster and never runs out
+	me.pos = Vector2(12, 18)
 	w.move_player(me, 0.2, Vector2(1, 0))
 	var walk = me.pos.x - 12.0
 	me.pos = Vector2(12, 18)
 	w.move_player(me, 0.2, Vector2(1, 0), true)
 	assert(me.pos.x - 12.0 > walk * 1.4, "sprint")
-	for i in 200: w.move_player(me, 0.033, Vector2(0.001, 1) if i < 100 else Vector2(-0.001, -1), true)
-	assert(me.winded or me.stamina < 0.3, "runs dry")
-	for i in 200: w.move_player(me, 0.033, Vector2.ZERO)
-	assert(me.stamina == 1.0 and not me.winded, "refills")
+	for i in 600: w.move_player(me, 0.033, Vector2(0.001, 1) if (i / 50) % 2 == 0 else Vector2(-0.001, -1), true)
+	assert(me.sprinting, "still sprinting")
 	# bosses are solid, and touching one does not hurt
 	g.enter("saltshore")
 	w = g.world; me = w.local

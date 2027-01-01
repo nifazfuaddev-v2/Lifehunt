@@ -22,6 +22,7 @@ var current = ""
 var confirm_delete = -1
 var address = ""
 var act_tab = -1
+const Stash = preload("res://scripts/stash.gd")
 var tree_pan = null  # where the passive tree is looked at
 var tree_zoom = 1.0
 var smith_tab = "relic"
@@ -890,6 +891,41 @@ func open_vendor(tab = ""):
 			t.disabled = h.gold < cost
 		if game.buyback.is_empty(): _text(v, "Nothing sold yet", U.FAINT)
 	if person != null: _button(v, "m_talk", "Talk", open_talk.bind(person), 160).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+# ---------- stash ----------
+func open_stash():
+	var v = _start("stash", "Stash", "m_chest")
+	var h = game.hero
+	var items = Stash.load_items(h.sandbox)
+	var columns = _row(v, 26)
+	var left = _col(columns, 6)
+	left.add_child(U.chip(U.icon("m_chest"), "%d/%d" % [items.size(), Stash.SIZE], U.GOLD, "In the stash (shared by your hunters)"))
+	var box = _scroll(left, Vector2(470, 330))
+	var chest = _grid(box, 8, 4)
+	for i in items.size():
+		var it = items[i]
+		h._fix_ints(it)
+		var t = _item_tile(chest, it, func():
+			if Stash.take(h, i): game.gear_changed()
+			open_stash(), 52)
+		t.set_card(_item_card(it, true, "Click: take" if h.bag.size() < Hero.BAG_SIZE else "Your bag is full"))
+	if items.is_empty(): _text(left, "Empty. Click something in your bag to store it.", U.FAINT, 14)
+	var right = _col(columns, 6)
+	right.add_child(U.chip(U.icon("m_bag"), "%d/%d" % [h.bag.size(), Hero.BAG_SIZE], U.FAINT, "Your bag"))
+	var bag_box = _scroll(right, Vector2(300, 330))
+	var bag = _grid(bag_box, 5, 4)
+	for i in h.bag.size():
+		var it = h.bag[i]
+		var t = _item_tile(bag, it, func():
+			if Stash.put(h, i): game.gear_changed()
+			open_stash(), 52)
+		t.set_card(_item_card(it, true, "Click: store"))
+	var all = _button(v, "m_chest", "Store everything", func():
+		while not h.bag.is_empty() and Stash.put(h, h.bag.size() - 1): pass
+		game.gear_changed()
+		open_stash(), 230)
+	all.disabled = h.bag.is_empty()
+	all.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 # ---------- quests ----------
 var quest_tab = -1  # act shown in the log; 5 is the list of relics

@@ -389,10 +389,10 @@ func _xp_rate():
 
 func make_enemy(type, p, rare = false):
 	var m = D.MONSTERS[type]
-	var hp = m.hp * _power(area.level) * BAL.ENEMY_LIFE
+	var hp = m.hp * _power(area.level) * BAL.ENEMY_LIFE * BAL.late(area.level, BAL.LATE_LIFE)
 	next_id += 1
 	var e = {"id": next_id, "type": type, "name": m.name, "ai": m.ai, "pos": p, "r": m.r, "hp": hp, "max": hp,
-		"dmg": m.dmg * (1.0 + 0.12 * (area.level - 1)) * BAL.ENEMY_DAMAGE, "speed": m.speed * randf_range(0.9, 1.1), "color": m.color, "el": m.el,
+		"dmg": m.dmg * (1.0 + 0.12 * (area.level - 1)) * BAL.ENEMY_DAMAGE * BAL.late(area.level, BAL.LATE_DAMAGE), "speed": m.speed * randf_range(0.9, 1.1), "color": m.color, "el": m.el,
 		"cd": randf_range(0.5, 1.5), "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0, "flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0,
 		"rare": rare, "boss": false, "mods": [], "xp": int((5 + area.level * 3) * m.hp / 22.0 * BAL.XP * BAL.CROWD_XP * _xp_rate()),
 		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0, "moves": [], "sig": 2.0, "enraged": false}
@@ -588,7 +588,7 @@ func _spawn_boss():
 	var b = D.BOSSES[area.boss]
 	var at = Vector2(rooms.back().get_center()) + Vector2(0.5, 0.5)
 	next_id += 1
-	boss = {"id": next_id, "type": area.boss, "name": b.name, "ai": "boss", "pos": at, "r": b.r, "hp": b.hp * BAL.BOSS_LIFE, "max": b.hp * BAL.BOSS_LIFE, "dmg": b.dmg * BAL.ENEMY_DAMAGE,
+	boss = {"id": next_id, "type": area.boss, "name": b.name, "ai": "boss", "pos": at, "r": b.r, "hp": b.hp * BAL.BOSS_LIFE * BAL.late(area.level, BAL.LATE_LIFE), "max": b.hp * BAL.BOSS_LIFE * BAL.late(area.level, BAL.LATE_LIFE), "dmg": b.dmg * BAL.ENEMY_DAMAGE * BAL.late(area.level, BAL.LATE_DAMAGE),
 		"speed": b.speed, "color": b.color, "el": b.el, "cd": 2.0, "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0,
 		"flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0, "rare": false, "boss": true, "mods": [], "xp": int((80 + area.level * 30) * BAL.XP * _xp_rate()), "enraged": false, "desperate": false, "last": "", "spin": 0.0,
 		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0, "extra": []}
@@ -1119,11 +1119,19 @@ func _kill(e):
 		shots.clear()
 		later_strikes.clear()
 		zones = zones.filter(func(z): return not z.hostile)
-		portal = e.pos
+		portal = _portal_spot(e.pos)
 		if not contract.is_empty():
 			var silver = Hunt.moonsilver(contract, hunt_time <= BAL.MOONSET)
 			for p in players.values(): reward.emit(p.id, "part", ["moon", silver])
 		boss_killed.emit(area_id)
+
+# the way out opens a few steps from where the boss fell, clear of its loot
+func _portal_spot(from: Vector2) -> Vector2:
+	for d in [5.0, 4.0, 6.0, 3.5]:
+		for i in 16:
+			var p = from + Vector2.from_angle(TAU * i / 16.0 - PI / 2.0) * d
+			if _fits(p, 0.5) and sees(from, p): return p
+	return from
 
 func _drop(d, at):
 	var spot = at + Vector2.from_angle(randf() * TAU) * randf_range(0.2, 1.4)
@@ -1242,7 +1250,7 @@ func tick_visuals(dt):
 # Movement and dodging for one player. A joined player runs this for themselves,
 # so walking feels instant even with a slow connection.
 func move_player(p, dt, move, sprint = false):
-	_stamina(p, dt, sprint and move.length() > 0.1 and not p.down and p.dodge_t <= 0.0)
+	p.sprinting = sprint and move.length() > 0.1 and not p.down and p.dodge_t <= 0.0
 	p.dodge_cd = max(0.0, p.dodge_cd - dt)
 	p.moving = false
 	if p.down: return
@@ -1257,15 +1265,6 @@ func move_player(p, dt, move, sprint = false):
 		p.moving = true
 	_bump(p)
 
-func _stamina(p, dt, wants):
-	p.sprinting = wants and not p.winded and p.stamina > 0.0
-	if p.sprinting:
-		p.stamina = max(0.0, p.stamina - dt / BAL.SPRINT_TIME)
-		if p.stamina <= 0.0: p.winded = true
-	else:
-		p.stamina = min(1.0, p.stamina + dt / BAL.SPRINT_REFILL)
-		if p.stamina >= 0.25: p.winded = false
-
 # bodies are solid: nobody walks through villagers, monsters or bosses.
 # A dodge roll slips past ordinary monsters so you cannot be boxed in.
 func _bump(p):
@@ -1273,6 +1272,7 @@ func _bump(p):
 		for n in npcs: _keep_out(p, n.pos, 0.7)
 		_keep_out(p, Hubs.WAYPOINT, 0.75)
 		_keep_out(p, Hubs.DRUM, 0.75)
+		_keep_out(p, Hubs.STASH, 0.75)
 	for e in enemies:
 		if e.state == "leap" or (p.dodge_t > 0.0 and not (e.boss or e.beast)): continue
 		_keep_out(p, e.pos, body_gap(e))
