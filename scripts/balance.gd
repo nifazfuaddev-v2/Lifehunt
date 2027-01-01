@@ -8,7 +8,7 @@ const BEAST_LIFE = 7.0      # Marked Beast life, times the life of its kind
 const XP = 1.0
 const XP_ABOVE = 0.18       # experience lost per level you are above the area (past the first)
 const XP_BELOW = 0.2        # experience gained per level you are below it
-const ESSENCE = 1.0
+const REFUND_GOLD = 10  # per character level, to refund a passive node
 
 # sprinting (hold Shift)
 const SPRINT_SPEED = 1.55

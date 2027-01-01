@@ -22,6 +22,8 @@ var current = ""
 var confirm_delete = -1
 var address = ""
 var act_tab = -1
+var tree_pan = null  # where the passive tree is looked at
+var tree_zoom = 1.0
 var smith_tab = "relic"
 var smith_slot = "weapon"
 var heart_skill = 0
@@ -144,6 +146,7 @@ func _scroll(parent, size):
 
 # the four character screens share a row of tabs
 func _hero_window(name, title, icon):
+	if name != "tree": tree_pan = null
 	var v = _start(name, title, icon)
 	var tabs = _row(v, 6)
 	for t in HERO_TABS:
@@ -281,7 +284,7 @@ func open_create(slot):
 		start.add_item(option[0])
 		start.set_item_metadata(start.item_count - 1, option[1])
 		if option[1] == pick_level: start.select(start.item_count - 1)
-	start.tooltip_text = "Test hunters start with every Heart, waypoint, essence and gear"
+	start.tooltip_text = "Test hunters start with every Heart, waypoint, skill and gear"
 	start.focus_mode = Control.FOCUS_NONE
 	start.item_selected.connect(func(i): pick_level = start.get_item_metadata(i))
 	bottom.add_child(start)
@@ -622,21 +625,25 @@ func _ask_forget(id):
 	yes.disabled = h.gold < h.forget_cost()
 	_button(row, "m_close", "Keep it", func(): open_skills(), 160)
 
-# ---------- living tree ----------
+# ---------- passive tree ----------
 func open_tree():
-	var v = _hero_window("tree", "Living Tree", "m_tree")
+	var v = _hero_window("tree", "Passive Tree", "m_tree")
+	var h = game.hero
 	var row = _row(v, 30)
-	for k in B.ESSENCE:
-		row.add_child(U.chip(U.icon("m_" + k), str(game.hero.essence[k]), B.ESSENCE_COLORS[k], B.ESSENCE_NAMES[k] + " essence"))
+	row.add_child(U.chip(U.icon("m_star"), "%d points" % h.passive_points(), U.GOOD if h.passive_points() > 0 else U.FAINT, "One per level"))
+	row.add_child(U.chip(U.icon("m_tree"), "%d taken" % h.passives.size(), U.INK, "Nodes taken"))
+	row.add_child(U.chip(U.icon("m_coins"), str(h.gold), U.GOLD, "Gold"))
 	var view = TreeView.new()
 	view.menus = self
+	var zoom_out = _button(row, "", "-", func(): view.zoom(1.0 / 1.25), 40)
+	var zoom_in = _button(row, "", "+", func(): view.zoom(1.25), 40)
+	_button(row, "m_person", "My start", func():
+		view.center()
+		view.place(), 130)
+	zoom_out.tooltip_text = "Zoom out"
+	zoom_in.tooltip_text = "Zoom in"
 	v.add_child(view)
-	var town = game.world.is_town
-	var prune = _button(v, "m_prune", "Prune and refund" if town else "Prune in a hub", func():
-		game.hero.prune()
-		game.gear_changed()
-		open_tree(), 230)
-	prune.disabled = not town
+	_text(v, "Drag to move, wheel to zoom. Click to take, right-click to refund (%d gold)." % h.refund_cost(), U.FAINT, 14)
 
 # ---------- awakening ----------
 func open_awaken():

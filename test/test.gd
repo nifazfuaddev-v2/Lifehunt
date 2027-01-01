@@ -131,28 +131,32 @@ func builds():
 			g.enter("gallows")
 			g.world.enemies.clear()
 			fight.call(8.0)
-		for fruit in 2:
-			h.prune()
-			for k in B.ESSENCE: h.essence[k] = 500
-			var base = h.st.duplicate()
-			for br in 3:
-				for tier in 5:
-					var n = B.TREES[cls][br].tiers[tier].size()
-					assert(h.grow(br, tier, min(fruit, n - 1)), "grow")
-					for key in B.TREES[cls][br].tiers[tier][min(fruit, n - 1)][1]:
-						assert(key in ["str", "int", "dex", "res_all", "regen", "mregen", "speed", "move", "crit", "inc_dmg", "inc_elem", "life_pct", "mana_pct", "armor_pct", "block", "leech", "res_fire", "res_cold", "res_light", "res_chaos"] or key in Hero.EXTRA, "unknown stat " + key)
-			assert(h.st != base)
-			g.enter("saltshore")
-			fight.call(5.0)
+		# every passive node can be taken and its stats are known
+		var P = Hero.P
+		h.level = 200; h.passives = []
+		var base = h.st.duplicate()
+		var grew = true
+		while grew:
+			grew = false
+			for id in P.nodes():
+				if h.take_passive(id): grew = true
+		assert(h.passives.size() == P.nodes().size() - 6, "whole tree %d" % h.passives.size())
+		for id in h.passives:
+			for key in P.nodes()[id].stats:
+				assert(key in ["str", "int", "dex", "res_all", "regen", "mregen", "speed", "move", "crit", "inc_dmg", "inc_elem", "life_pct", "mana_pct", "armor_pct", "block", "leech"] or key in Hero.EXTRA, "unknown stat " + key)
+		assert(h.st != base)
+		g.enter("saltshore")
+		fight.call(5.0)
+		h.level = 24; h.passives = []; h.recalc()
 		print(cls, " builds ok")
-	# a Stage 2 character gets essence for the levels already earned
+	# an older character has all its points free
 	var old = Hero.new()
 	old.create("shade", "Old", 2)
 	var d = old.to_dict()
-	for k in ["essence", "grown", "hearts", "awakening", "gifts", "sandbox"]: d.erase(k)
-	d.level = 11; d.killed = ["saltshore", "gallows"]; d["passive_points"] = 10
+	for k in ["passives", "hearts", "awakening", "gifts", "sandbox"]: d.erase(k)
+	d.level = 11; d.killed = ["saltshore", "gallows"]; d["essence"] = {"blood": 40}; d["grown"] = {"0_0": 0}
 	var up = Hero.new(); up.from_dict(d)
-	assert(up.essence.blood == 60 and up.owned_hearts().size() == 2 and up.gift_limit() == 2, "old save")
+	assert(up.passive_points() == 10 and up.owned_hearts().size() == 2 and up.gift_limit() == 2, "old save")
 
 # the older checks use all four class skills
 func teach():
@@ -275,7 +279,7 @@ func stage5():
 		var a = D.AREAS[id]
 		assert(C.TROPHIES.has(a.boss) and C.RELICS.has(a.boss), "trophy " + a.boss)
 		for k in C.RELICS[a.boss].stats: assert(Hero.stat_text(k, 5) != "", "no text for " + k)
-		for t in a.monsters: assert(C.MONSTER_PART.has(t) and B.MONSTER_ESSENCE.has(t), "monster " + t)
+		for t in a.monsters: assert(C.MONSTER_PART.has(t), "monster " + t)
 		# every area is reachable from the first
 	var open = ["saltshore"]
 	for id in open:
@@ -376,9 +380,8 @@ func screens4():
 
 func screens():
 	g.new_character("arcanist", "Mira", 0, 24); teach()
-	for i in 3:
-		g.hero.grow(i, 0, 0); g.hero.grow(i, 1, 0)
-	g.hero.grow(0, 2, 1); g.hero.grow(2, 2, 0)
+	for key in ["p1", "p2", "p3", "a1", "a2", "a3", "an", "p3", "c1", "c2", "cn1", "b1", "b2"]:
+		g.hero.take_passive("arcanist." + key)
 	g.hero.set_heart(0, "night"); g.hero.set_heart(0, "demon"); g.hero.set_heart(2, "headless")
 	g.hero.take_gift("Pyromancer", 0); g.hero.take_gift("Pyromancer", 2)
 	g.gear_changed()

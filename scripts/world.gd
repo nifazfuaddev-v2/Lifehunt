@@ -18,7 +18,7 @@ signal message(text, color)
 signal sound(name)
 signal wiped  # every player is down
 signal boss_killed(area)
-signal reward(peer, kind, value)  # "xp", "gold", "item", "essence" or "part" for one player
+signal reward(peer, kind, value)  # "xp", "gold", "item", "gem" or "part" for one player
 
 var area_id = "town"
 var area = {}
@@ -1070,11 +1070,9 @@ func _kill(e):
 		if e.xp > 0:
 			reward.emit(p.id, "xp", int(ceil(e.xp * xp_share(p.hero.level, lv))))
 			if e.boss:
-				for k in B.ESSENCE: reward.emit(p.id, "essence", [k, int(ceil((8 + lv) * BAL.ESSENCE))])
 				reward.emit(p.id, "part", [e.type, 1])
 				for k in C.PARTS: reward.emit(p.id, "part", [k, 2])
 			else:
-				reward.emit(p.id, "essence", [B.MONSTER_ESSENCE[e.type], int(ceil((14 if e.beast else (6 if e.rare else 1)) * BAL.ESSENCE))])
 				if e.beast:
 					reward.emit(p.id, "part", [C.MONSTER_PART[e.type], 6])
 					reward.emit(p.id, "part", ["glow", 2])

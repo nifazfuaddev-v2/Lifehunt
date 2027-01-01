@@ -1,4 +1,4 @@
-LIFEHUNT  -  Open World, stage 6
+LIFEHUNT  -  Open World, stage 7
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,16 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+OPEN WORLD, STAGE 7: THE PASSIVE TREE
+- Press P. One tree of 132 passive nodes for everyone; each class starts in its own sector.
+- One point for every level gained. Click a node next to one you have to take it.
+- Small circles are minor bonuses, large circles are notables, orange squares are keystones
+  (strong, and some have a drawback).
+- Drag to move, wheel to zoom. "My start" brings you back.
+- Right-click to refund a node: 10 gold x your level. Outer nodes go first, so the rest stays connected.
+- This replaces the living trees and essence. Older hunters have all their points free to spend.
+- Co-op: everyone needs this version.
 
 OPEN WORLD, STAGE 6: MORE SKILLS
 - 16 new skills (56 in total), including blades that orbit you, a returning axe, a war banner
@@ -198,13 +208,12 @@ STAGE 3
   Hearts (H)      Each boss you kill gives its Heart. Fit one into a skill to
                   change how it works; skills take a second Heart at level 12.
                   Bosses you already killed count.
-  Living tree (P) Monsters give Blood, Spirit and Bone essence. Spend it to
-                  grow fruit on your class's tree. Prune it in the village
-                  to get the essence back.
+  Passive tree (P) One point per level. Start depends on your class.
+                  Refund single nodes for gold.
   Awakening (U)   Defeat Cerberus for your first two gifts and
                   Thanatos for all four. Each class has 3 Awakenings.
   Test hunter     Choose this when creating a character to start high
-                  with every Heart, waypoint, essence and gear.
+                  with every Heart, waypoint, skill and gear.
 
 CO-OP (2 to 4 players, everyone needs this same version)
   1. Everyone installs Radmin VPN (radmin-vpn.com).
@@ -230,7 +239,7 @@ CONTROLS
   Left click attack  Right click, Q, E, R skills (K to choose them)
   Shift sprint       Space dodge roll    1 life flask, 2 mana flask
   F pick up / use    I inventory     T village portal
-  H Hearts           P living tree   U Awakening
+  H Hearts           P passive tree   U Awakening
   Esc menu           F11 fullscreen
 
 EDIT THE GAME
@@ -245,8 +254,7 @@ EDIT THE GAME
 
 SAVES
   %APPDATA%\Godot\app_userdata\Lifehunt
-  Characters from earlier stages carry over. Old characters get starting
-  essence for their level.
+  Characters from earlier stages carry over.
 
 CREDITS
   Music   Played with the FluidR3 GM soundfont by Frank Wen, MIT License.

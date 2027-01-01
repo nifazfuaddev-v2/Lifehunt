@@ -101,7 +101,7 @@ func host():
 	await play(1.0, false)
 	check(g.world.players.size() == 2 and g.world.area_id == "reedmire", "party travelled together")
 	var boss = g.world.boss
-	check(g.guests[gid].essence.spirit + g.guests[gid].essence.blood > 0, "guest earns essence")
+	check(g.guests[gid].passives.size() == 1, "guest's passive reaches the host")
 	check(g.guests[gid].hearts_in(0) == ["hungry"], "guest's Heart reaches the host")
 	check(g.guests[gid].gear.weapon.get("temper", 0) == 1, "guest's tempered weapon reaches the host")
 	check(g.world.props.filter(func(l): return l.kind in ["might", "wind", "haste", "stone"]).size() == 1, "area has a lamp")
@@ -211,6 +211,9 @@ func client():
 			g.hero.set_heart(0, "hungry")
 			g.hero.parts["fang"] = 50; g.hero.gold += 500
 			g.hero.temper("weapon")
+			g.hero.level = maxi(g.hero.level, 5)
+			g.hero.recalc()
+			g.hero.take_passive("strider.p1")
 			g.gear_changed()
 		max_players = max(max_players, g.world.players.size())
 		if g.world.area_id == "keep":
@@ -243,6 +246,6 @@ func client():
 	check(tracks_seen == 3 and quarry_seen, "sees tracks and the quarry")
 	check(h.hunt_best == 1 and h.parts.get("moon", 0) > 0, "hunt record and Moonsilver saved in own file")
 	check(h.xp > 0 or h.level > 1, "experience saved in own file")
-	check(h.essence.spirit + h.essence.blood + h.essence.bone > 0 and h.hearts_in(0) == ["hungry"], "essence and Heart saved in own file")
+	check(h.passives.size() == 1 and h.hearts_in(0) == ["hungry"], "passive and Heart saved in own file")
 	check(h.parts.get("leech", 0) == 1 and h.gear.weapon.get("temper", 0) == 1, "trophy and crafting saved in own file")
 	check(g.hero == null and g.menus.current == "title", "returned to title when host left")

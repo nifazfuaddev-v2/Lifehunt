@@ -10,7 +10,7 @@ const MapView = preload("res://scripts/mapview.gd")
 var minimap
 
 const KEYS = ["LMB", "RMB", "Q", "E", "R"]
-const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Living Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_skills", "Skills", "K"], ["m_map", "Map", "M"], ["m_quest", "Quests", "J"], ["m_portal", "Town portal", "T"], ["m_menu", "Menu", "Esc"]]
+const BUTTONS = [["m_bag", "Bag", "I"], ["m_hearts", "Hearts", "H"], ["m_tree", "Passive Tree", "P"], ["m_awaken", "Awakening", "U"], ["m_skills", "Skills", "K"], ["m_map", "Map", "M"], ["m_quest", "Quests", "J"], ["m_portal", "Town portal", "T"], ["m_menu", "Menu", "Esc"]]
 
 var game
 var font
@@ -68,6 +68,10 @@ func _layout():
 		t.size = Vector2(36, 36)
 		# beside the skill bar, two rows
 		t.position = Vector2(x0 + 5 * 66 + 14 + (i % 5) * 40, size.y - 88 + (i / 5) * 40)
+		if i == 2 and on:  # unspent passive points
+			var free = game.hero.passive_points()
+			t.badge = str(free) if free > 0 else ""
+			t.queue_redraw()
 	for i in 5:
 		var t = slots[i]
 		t.visible = on

@@ -6,6 +6,7 @@ const Q = preload("res://scripts/quests.gd")
 const B = preload("res://scripts/build.gd")
 const BAL = preload("res://scripts/balance.gd")
 const C = preload("res://scripts/craft.gd")
+const P = preload("res://scripts/passives.gd")
 
 const SLOTS = ["weapon", "offhand", "helm", "body", "gloves", "boots", "belt", "amulet", "ring1", "ring2", "charm1", "charm2", "charm3"]
 const RARITY_NAMES = ["Normal", "Magic", "Rare", "Unique"]
@@ -21,8 +22,7 @@ var char_name = "Hero"
 var level = 1
 var xp = 0
 var gold = 0
-var essence = {"blood": 0, "spirit": 0, "bone": 0}
-var grown = {}  # "branch_tier" -> which fruit (0 or 1)
+var passives = []  # node ids taken on the passive tree
 var hearts = {}  # skill index "0".."3" -> list of heart ids
 var awakening = ""
 var gifts = []  # indices of the Awakening gifts taken
@@ -328,14 +328,11 @@ const EXTRA = ["cdr", "crit_multi", "dmg_fire", "dmg_light", "dmg_chaos", "dmg_p
 	"deploy_dmg", "extra_deploy", "explode", "shatter", "spread", "rage", "storm", "aura", "aftershock", "proj_add",
 	"chain_add", "buff_dur", "buff_power", "area", "dur", "ignite", "chill", "freeze_chance", "shock", "cull", "dodge_cdr", "regen_pct"]
 
-# the stat blocks granted by grown tree nodes and Awakening gifts
+# the stat blocks granted by passive nodes and Awakening gifts
 func build_stats():
 	var out = []
-	var tree = B.TREES[cls]
-	for key in grown:
-		var parts = key.split("_")
-		var tier = tree[int(parts[0])].tiers[int(parts[1])]
-		out.append(tier[clampi(grown[key], 0, tier.size() - 1)][1])
+	for id in passives:
+		out.append(P.nodes()[id].stats)
 	if awakening != "" and B.AWAKENINGS.has(awakening):
 		for i in gifts:
 			out.append(B.AWAKENINGS[awakening].nodes[i][2])
@@ -369,27 +366,45 @@ func set_heart(skill, heart):
 		while list.size() > heart_slots(): list.pop_front()
 	hearts[str(skill)] = list
 
-# ---------- living tree ----------
-func tier_grown(branch, tier):
-	return grown.has("%d_%d" % [branch, tier])
+# ---------- passive tree ----------
+# one point for every level gained
+func passive_points() -> int:
+	return maxi(0, level - 1 - passives.size())
 
-func can_grow(branch, tier):
-	if tier_grown(branch, tier) or (tier > 0 and not tier_grown(branch, tier - 1)): return false
-	return essence[B.ESSENCE[branch]] >= B.TIER_COST[tier]
+# is the node next to something already taken?
+func passive_near(id) -> bool:
+	if not P.nodes().has(id) or P.nodes()[id].kind == "start" or id in passives: return false
+	var start = P.start_of(cls)
+	return P.nodes()[id].links.any(func(n): return n == start or n in passives)
 
-func grow(branch, tier, fruit):
-	if not can_grow(branch, tier): return false
-	essence[B.ESSENCE[branch]] -= B.TIER_COST[tier]
-	grown["%d_%d" % [branch, tier]] = fruit
+func take_passive(id) -> bool:
+	if passive_points() <= 0 or not passive_near(id): return false
+	passives.append(id)
 	recalc()
 	return true
 
-func prune():
-	for key in grown:
-		var parts = key.split("_")
-		essence[B.ESSENCE[int(parts[0])]] += B.TIER_COST[int(parts[1])]
-	grown = {}
+func refund_cost() -> int:
+	return BAL.REFUND_GOLD * level
+
+# only from the outer end: what stays must remain connected
+func can_refund(id) -> bool:
+	return id in passives and P.connected(cls, passives.filter(func(n): return n != id))
+
+func refund_passive(id) -> bool:
+	if not can_refund(id) or gold < refund_cost(): return false
+	gold -= refund_cost()
+	passives.erase(id)
 	recalc()
+	return true
+
+# is this list of nodes one a character could really have?
+func passives_ok(list) -> bool:
+	if not list is Array or list.size() > maxi(0, level - 1): return false
+	var seen = {}
+	for id in list:
+		if not id is String or seen.has(id) or not P.nodes().has(id) or P.nodes()[id].kind == "start": return false
+		seen[id] = true
+	return P.connected(cls, list)
 
 # ---------- Awakening ----------
 func gift_limit():
@@ -410,7 +425,6 @@ func make_sandbox(at_level = 24):
 	sandbox = true
 	level = at_level
 	gold = 300 * at_level + 1000
-	for k in B.ESSENCE: essence[k] = 300
 	unlocked = D.AREAS.keys()
 	learned = D.SKILLS.keys()
 	slots = D.CLASSES[cls].skills.duplicate()
@@ -481,7 +495,7 @@ func _grant_skills():
 		if act.areas.back() in killed: gems += 1
 
 # ---------- saving ----------
-const FIELDS = ["cls", "char_name", "level", "xp", "gold", "essence", "grown", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills", "hub", "quests", "learned", "slots", "gems"]
+const FIELDS = ["cls", "char_name", "level", "xp", "gold", "passives", "hearts", "awakening", "gifts", "sandbox", "parts", "gear", "bag", "unlocked", "killed", "hunt_best", "hunt_kills", "hub", "quests", "learned", "slots", "gems"]
 
 static func sell_price(item) -> int:
 	return price(item) / 3
@@ -501,12 +515,9 @@ func from_dict(d):
 	level = int(level); xp = int(xp); gold = int(gold)
 	hunt_best = int(hunt_best); hunt_kills = int(hunt_kills); gems = int(gems)
 	if not d.has("learned"): _grant_skills()
-	for k in B.ESSENCE: essence[k] = int(essence.get(k, 0))
-	for k in grown: grown[k] = int(grown[k])
 	gifts = gifts.map(func(i): return int(i))
-	# characters from before living trees start with essence to match their level
-	if not d.has("essence"):
-		for k in B.ESSENCE: essence[k] = (level - 1) * 6
+	# older characters (living trees) have no passives yet, so every point is free
+	if not passives_ok(passives): passives = []
 	for k in parts: parts[k] = int(parts[k])
 	# bosses beaten before a new act existed still open the way to it
 	for id in killed:

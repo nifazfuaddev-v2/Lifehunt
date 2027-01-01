@@ -23,7 +23,7 @@ const H = preload("res://scripts/hunt.gd")
 const Hubs = preload("res://scripts/hubs.gd")
 const Q = preload("res://scripts/quests.gd")
 
-const VERSION = 15  # both sides must match
+const VERSION = 16  # both sides must match
 
 var hero = null
 var world = null
@@ -283,7 +283,6 @@ func _on_reward(peer, kind, value):
 	var h = guests[peer]
 	if kind == "xp" and h.gain_xp(value) > 0 and world.players.has(peer): world.players[peer].refill()
 	if kind == "item": h.bag.append(value)
-	if kind == "essence": h.essence[value[0]] += value[1]
 	if kind == "part": h.parts[value[0]] = h.parts.get(value[0], 0) + value[1]
 	net.send(peer, {"t": "reward", "kind": kind, "value": value})
 
@@ -299,7 +298,6 @@ func gain(kind, value):
 			for line in Q.note(hero, value[0], value[1]):
 				hud.add_message(line, Color(0.7, 0.95, 0.6))
 				sfx.play("pickup")
-		"essence": hero.essence[value[0]] += value[1]
 		"part":
 			hero.parts[value[0]] = hero.parts.get(value[0], 0) + value[1]
 			if C.TROPHIES.has(value[0]): hud.add_message("Trophy: %s  (take it to the smith)" % C.TROPHIES[value[0]], Color(1, 0.75, 0.4))
@@ -313,6 +311,7 @@ func gain(kind, value):
 				p.mana = hero.st.mana
 				world.texts.append({"pos": p.pos, "text": "LEVEL %d" % hero.level, "color": Color(1, 0.9, 0.4), "t": 0.9, "big": true})
 				sfx.play("level")
+				hud.add_message("Passive point  (press P)", Color(0.6, 0.9, 1.0))
 
 func record_hunt(n):
 	hero.hunt_best = maxi(hero.hunt_best, n)
@@ -450,7 +449,7 @@ func _read_hero(d):
 		if int(it.get("temper", 0)) < 0 or int(it.get("temper", 0)) > 10: return null
 		if s.begins_with("charm") and not D.CHARMS.has(it.get("type", "")): return null
 	var h = Hero.new()
-	for k in ["essence", "grown", "hearts", "parts", "quests"]:
+	for k in ["hearts", "parts", "quests"]:
 		if d.has(k) and not d[k] is Dictionary: return null
 	if not d.get("gifts", []) is Array: return null
 	var learned = d.get("learned")
@@ -458,13 +457,14 @@ func _read_hero(d):
 	if not learned is Array or learned.any(func(x): return not D.SKILLS.has(x)): return null
 	if not bar is Array or bar.size() != 4 or bar.any(func(x): return not (x is String and (x == "" or x in learned))): return null
 	if int(d.get("gems", 0)) < 0 or int(d.get("gems", 0)) > 200: return null
-	for key in d.get("grown", {}):
-		var parts = str(key).split("_")
-		if parts.size() != 2 or int(parts[0]) < 0 or int(parts[0]) > 2 or int(parts[1]) < 0 or int(parts[1]) > 4: return null
 	for list in d.get("hearts", {}).values():
 		if not list is Array or list.any(func(x): return not B.HEARTS.has(x)): return null
 	if d.get("awakening", "") != "" and not B.AWAKENINGS.has(d.awakening): return null
 	if d.get("gifts", []).any(func(i): return int(i) < 0 or int(i) > 3): return null
+	var probe = Hero.new()
+	probe.cls = d.cls
+	probe.level = clampi(int(d.get("level", 1)), 1, Hero.MAX_LEVEL)
+	if not probe.passives_ok(d.get("passives")): return null
 	h.from_dict(d)
 	h.level = clampi(h.level, 1, Hero.MAX_LEVEL)
 	h.char_name = str(h.char_name).left(16)

@@ -1,7 +1,7 @@
 extends RefCounted
-# Character building: boss Hearts, living trees and Awakenings.
+# Character building: boss Hearts and Awakenings (the passive tree is in passives.gd).
 #
-# Stat keys are added together from gear, tree and Awakening (see hero.gd).
+# Stat keys are added together from gear, passives and Awakening (see hero.gd).
 
 # ---------- Hearts ----------
 # Each boss leaves its Heart behind. A Heart fits into one class skill and
@@ -37,54 +37,6 @@ static func heart_of(boss):
 	for k in HEARTS:
 		if HEARTS[k].boss == boss: return k
 	return ""
-
-# ---------- living trees ----------
-# Kills give essence. Feed it to a branch of your class's banyan to grow it.
-const ESSENCE = ["blood", "spirit", "bone"]
-const ESSENCE_NAMES = {"blood": "Blood", "spirit": "Spirit", "bone": "Bone"}
-const ESSENCE_COLORS = {"blood": Color(0.95, 0.35, 0.3), "spirit": Color(0.45, 0.75, 1.0), "bone": Color(0.9, 0.87, 0.7)}
-# what each monster is made of; bosses give all three
-const MONSTER_ESSENCE = {"wretch": "spirit", "crab": "blood", "spitter": "bone", "hound": "blood", "bloat": "bone",
-	"skeleton": "bone", "brute": "blood", "acolyte": "spirit", "wisp": "spirit",
-	"mamdo": "spirit", "kite": "blood", "dacoit": "blood", "scarecrow": "bone", "haunt": "spirit", "taxman": "bone", "adder": "blood", "eel": "spirit", "shellback": "blood", "drummer": "bone", "mender": "spirit", "rotcap": "bone",
-	"mist": "spirit", "goat": "blood", "crow": "blood", "thunderer": "spirit", "cairn": "bone", "hollow_monk": "bone", "ashling": "bone", "keeper": "spirit", "fetter": "blood", "vulture": "blood", "cinder": "spirit", "scribe": "bone"}
-const TIER_COST = [6, 14, 26, 42, 65]
-
-# Per class: three branches (blood, spirit, bone). Tiers 1, 2 and 4 are single
-# growths; tiers 3 and 5 are blossoms where you choose one of two fruits.
-# A growth is [name, stats].
-const TREES = {
-	"reaver": [
-		{"name": "Strength of the Ox", "tiers": [[["Thick Neck", {"life_pct": 8}]], [["Heavy Hands", {"dmg_phys": 20}]], [["Red Thirst", {"leech": 3}], ["Berserk", {"low_life": 35}]], [["Scarred Hide", {"armor_pct": 30}]], [["Unkillable", {"life_pct": 25, "regen": 6}], ["Headsman", {"dmg_more": 30}]]]},
-		{"name": "Ancestor's Cry", "tiers": [[["Loud Voice", {"buff_dur": 25}]], [["War Drum", {"buff_power": 20}]], [["Trample", {"move": 10}], ["Rally", {"cdr": 15}]], [["Deep Breath", {"mana_pct": 30, "mregen": 3}]], [["Echoing Cry", {"buff_dur": 50, "buff_power": 25}], ["Spirit Guard", {"less_taken": 12}]]]},
-		{"name": "Breaker of Earth", "tiers": [[["Wide Stance", {"area": 12}]], [["Dense Bone", {"str": 20}]], [["Magma Vein", {"ignite": 40, "dmg_fire": 25}], ["Stone Fist", {"inc_dmg": 40}]], [["Great Swing", {"area": 15}]], [["Quake", {"aftershock": 1}], ["Giant", {"boss_more": 35}]]]},
-	],
-	"strider": [
-		{"name": "Way of the Wolf", "tiers": [[["Keen Eye", {"crit": 6}]], [["Blood Trail", {"inc_dmg": 25}]], [["Fang", {"crit_multi": 45}], ["Pounce", {"vs_full": 40}]], [["Sinew", {"speed": 10}]], [["Heart-Seeker", {"crit": 10, "crit_multi": 40}], ["Ruthless", {"dmg_more": 25}]]]},
-		{"name": "Way of the Wind", "tiers": [[["Light Step", {"move": 8}]], [["Quick Draw", {"speed": 8}]], [["Feather", {"evade": 12}], ["Long Sight", {"far": 30}]], [["Second Quiver", {"pierce": 1}]], [["Arrow Storm", {"proj_add": 2}], ["Ghost Step", {"evade": 15, "dodge_cdr": 30}]]]},
-		{"name": "Way of the Snare", "tiers": [[["Nimble Fingers", {"cdr": 8}]], [["Sharp Bone", {"deploy_dmg": 30}]], [["Shrapnel", {"explode": 8}], ["Venom Tips", {"poison": 40}]], [["Wide Jaws", {"area": 20}]], [["Twin Snare", {"extra_deploy": 1}], ["Patient Hunter", {"deploy_dmg": 60, "cdr": 10}]]]},
-	],
-	"arcanist": [
-		{"name": "Flame of the Pyre", "tiers": [[["Ember", {"dmg_fire": 25}]], [["Kindle", {"ignite": 25}]], [["Pyre", {"dot": 40}], ["Flare", {"area": 20}]], [["Heat", {"inc_elem": 30}]], [["Cremation", {"explode": 10}], ["White Fire", {"elem_more": 25}]]]},
-		{"name": "River Frost", "tiers": [[["Cool Mind", {"mana_pct": 25}]], [["Mist", {"mregen": 4}]], [["Numbing", {"chill": 40}], ["Ice Skin", {"less_taken": 8}]], [["Still Water", {"int": 25}]], [["Winter", {"freeze_chance": 8, "vs_chilled": 25}], ["Deep River", {"mana_pct": 30, "cdr": 15}]]]},
-		{"name": "Storm Bones", "tiers": [[["Spark", {"dmg_light": 25}]], [["Quick Wit", {"speed": 8}]], [["Static", {"shock": 30}], ["Precision", {"crit": 8}]], [["Charged", {"inc_elem": 30}]], [["Forked", {"chain_add": 2, "proj_add": 1}], ["Thunderhead", {"storm": 0.6}]]]},
-	],
-	"warden": [
-		{"name": "Oath of Flesh", "tiers": [[["Devotion", {"life_pct": 8}]], [["Iron Faith", {"armor_pct": 25}]], [["Shield", {"block": 12}], ["Zeal", {"dmg_more": 15}]], [["Mercy", {"regen": 5}]], [["Martyr", {"life_pct": 25, "res_all": 10}], ["Crusader", {"boss_more": 30, "speed": 8}]]]},
-		{"name": "Lamp of the Shrine", "tiers": [[["Glow", {"dmg_light": 25}]], [["Incense", {"dur": 20}]], [["Halo", {"aura": 0.25}], ["Blessing", {"regen_pct": 1.5}]], [["Sanctum", {"area": 20}]], [["Sunrise", {"aura": 0.4}], ["Great Shrine", {"dur": 40, "deploy_dmg": 40}]]]},
-		{"name": "Ash of the Ancestors", "tiers": [[["Cinders", {"dmg_fire": 25}]], [["Memory", {"int": 15, "str": 15}]], [["Purge", {"cull": 8}], ["Ward", {"res_all": 15}]], [["Weight", {"inc_dmg": 35}]], [["Judgement Day", {"storm": 0.7}], ["Ancestral Wall", {"less_taken": 15}]]]},
-	],
-	"shade": [
-		{"name": "The Red Knife", "tiers": [[["Edge", {"crit": 6}]], [["Cruelty", {"crit_multi": 25}]], [["Bloodletting", {"leech": 2}], ["Opening Cut", {"vs_full": 40}]], [["Whisper", {"speed": 10}]], [["Executioner", {"cull": 12}], ["Death Mark", {"crit": 10, "crit_multi": 50}]]]},
-		{"name": "The Other Self", "tiers": [[["Faint Shape", {"evade": 8}]], [["Long Shadow", {"dur": 25}]], [["Slip", {"dodge_cdr": 30}], ["Mirror", {"deploy_dmg": 40}]], [["Dusk", {"dmg_chaos": 30}]], [["Twin Shadow", {"extra_deploy": 1}], ["Smoke", {"evade": 18, "move": 10}]]]},
-		{"name": "The Snake's Tooth", "tiers": [[["Venom", {"poison": 30}]], [["Fang Oil", {"dot": 30}]], [["Contagion", {"spread": 1}], ["Numb", {"chill": 40}]], [["Coil", {"area": 20}]], [["King Cobra", {"dot": 60, "poison": 30}], ["Black Blood", {"res_chaos": 30, "life_pct": 20}]]]},
-	],
-	"brawler": [
-		{"name": "Body of the Bull", "tiers": [[["Stout", {"life_pct": 8}]], [["Grit", {"armor_pct": 25}]], [["Feast", {"kill_heal": 2}], ["Fury", {"low_life": 30}]], [["Muscle", {"str": 25}]], [["Mountain", {"life_pct": 25, "less_taken": 8}], ["Champion", {"boss_more": 40}]]]},
-		{"name": "Breath of the Monk", "tiers": [[["Flow", {"speed": 8}]], [["Balance", {"move": 8}]], [["Calm", {"mregen": 5}], ["Focus", {"crit": 8}]], [["Palm", {"area": 15}]], [["Hundred Hands", {"speed": 20}], ["Thunder Palm", {"shock": 40, "storm": 0.5}]]]},
-		{"name": "Fists of Bone", "tiers": [[["Knuckles", {"inc_dmg": 20}]], [["Callus", {"dmg_phys": 25}]], [["Iron Fist", {"dmg_more": 15}], ["Frost Fist", {"chill": 50, "freeze_chance": 6}]], [["Impact", {"crit_multi": 35}]], [["Echo Strike", {"aftershock": 1}], ["Bone Burst", {"explode": 10}]]]},
-	],
-}
 
 # ---------- Awakenings ----------
 # Three per class. Killing Cerberus lets you choose one and take two of its
@@ -208,5 +160,8 @@ static func stat_lines(stats):
 	for k in stats:
 		if STAT_TEXT.has(k):
 			var text = STAT_TEXT[k]
+			if stats[k] < 0 and " more " in text:
+				out.append(text.replace(" more ", " less ") % -stats[k])
+				continue
 			out.append(text % stats[k] if "%d" in text or "%.1f" in text else text)
 	return out
