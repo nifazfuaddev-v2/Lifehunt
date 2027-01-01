@@ -456,7 +456,7 @@ func open_map():
 	var v = _start("map", w.area.name, "m_map")
 	var here = w.point_near(w.local)
 	var view = MapView.new()
-	view.setup(w, 3.3)
+	view.setup(w, 3.3 * minf(1.0, 120.0 / w.W))
 	v.add_child(view)
 	for i in w.props.size():
 		var l = w.props[i]

@@ -1,4 +1,4 @@
-LIFEHUNT  -  Round 3, stage 1
+LIFEHUNT  -  Round 3, stage 2
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,13 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+ROUND 3, STAGE 2: AREAS
+- All 40 areas have their own ground, colours, light, weather, plants and stones.
+- Layouts differ too: rings, spirals, winding valleys, star-shaped courts, islands in the sea,
+  platforms over a drop, ground ringed by lava, and open fields walled by woods.
+- Areas are bigger, with more monsters and 10 common chests each.
+- Co-op: everyone needs this version.
 
 ROUND 3, STAGE 1: FIXES AND THE STASH
 - Boss portals now open a few steps from the boss, and loot and chests are picked before the portal.

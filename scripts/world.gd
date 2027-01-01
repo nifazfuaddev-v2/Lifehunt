@@ -12,6 +12,7 @@ const C = preload("res://scripts/craft.gd")
 const Hunt = preload("res://scripts/hunt.gd")
 const Terrain = preload("res://scripts/terrain.gd")
 const Hubs = preload("res://scripts/hubs.gd")
+const Biomes = preload("res://scripts/biomes.gd")
 const Q = preload("res://scripts/quests.gd")
 
 signal message(text, color)
@@ -52,7 +53,7 @@ var contract = {}  # the Hunt: {"boss", "night", "omens"}
 var hunt_time = 0.0
 var storm_wait = 6.0
 const SAFE_RADIUS = 1.6
-const CELL = 28        # size of one region of a map
+const CELL = 34        # size of one region of a map
 const GRID = 4         # regions across and down
 const CHESTS = ["chest", "rare_chest", "vault_chest"]
 const REVEAL = 13      # how far a hunter can see on the map
@@ -131,36 +132,18 @@ func _carve(r):
 		for x in range(max(1, r.position.x), min(W - 1, r.end.x)):
 			grid[y * W + x] = 1
 
-# Open country: a handful of wide regions joined by broad ways, with loops,
-# and clumps of rock or ruin to move around.
+# Open country: wide regions joined by broad ways. Every area has its own
+# arrangement, region shape and surroundings (see biomes.gd).
 func _generate():
 	W = CELL * GRID + 8; H = W
 	grid.resize(W * H)
 	grid.fill(0)
+	var look: String = area.get("look", area_id)
+	var biome = Biomes.of(look)
 	var count = area.rooms + 3
-	var start = Vector2i(randi() % GRID, 0 if randf() < 0.5 else GRID - 1)
-	var cells = [start]
-	var parent = [-1]
-	var steps = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-	while cells.size() < count:
-		# mostly push on from the newest region, sometimes branch from an older one
-		var from = cells.size() - 1 if randf() < 0.6 else randi() % cells.size()
-		var free = []
-		for d in steps:
-			var c = cells[from] + d
-			if c.x >= 0 and c.y >= 0 and c.x < GRID and c.y < GRID and not c in cells: free.append(c)
-		if free.is_empty(): continue
-		cells.append(free[randi() % free.size()])
-		parent.append(from)
-	var links = []
-	for i in range(1, count): links.append([parent[i], i])
-	for i in count:
-		for j in range(i + 1, count):
-			if abs(cells[i].x - cells[j].x) + abs(cells[i].y - cells[j].y) == 1 and not [i, j] in links and randf() < 0.45:
-				links.append([i, j])
-	var centres = []
-	for c in cells:
-		centres.append(Vector2i(4 + c.x * CELL + CELL / 2 + randi_range(-3, 3), 4 + c.y * CELL + CELL / 2 + randi_range(-3, 3)))
+	var plan = _arrange(biome.get("shape", "grid"), count)
+	var centres: Array = plan[0]
+	var links: Array = plan[1]
 	# distance of every region from the entrance, along the ways
 	var dist = []
 	dist.resize(count)
@@ -173,39 +156,151 @@ func _generate():
 	var order = range(count)
 	order.sort_custom(func(a, b): return dist[a] < dist[b] if dist[a] != dist[b] else a < b)
 	var lair = order[count - 1]
-	for i in count:
-		var at = Vector2(centres[i])
-		_blob(at, randf_range(9.0, 11.0))
-		for k in 5:
-			_blob(at + Vector2.from_angle(randf() * TAU) * randf_range(5.0, 9.0), randf_range(4.0, 7.0))
+	var room: String = biome.get("room", "blob")
+	for i in count: _region(Vector2(centres[i]), room)
 	paths = []
+	var wide = {"plain": [6.0, 9.0], "plaza": [4.5, 6.0], "isle": [3.2, 3.8]}.get(room, [4.0, 6.0])
 	for l in links:
 		var a = Vector2(centres[l[0]])
 		var b = Vector2(centres[l[1]])
 		var side = (b - a).normalized().orthogonal()
-		var bend = randf_range(-7.0, 7.0)
-		var width = randf_range(3.2, 5.0)
+		var bend = 0.0 if room == "plaza" else randf_range(-7.0, 7.0)
+		var width = randf_range(wide[0], wide[1])
 		var line = []
-		for i in 15:
-			var k = i / 14.0
+		var steps = maxi(15, int(a.distance_to(b) / 2.0))
+		for i in steps:
+			var k = i / float(steps - 1)
 			line.append(a.lerp(b, k) + side * sin(k * PI) * bend)
-			_blob(line[i], width + randf_range(-0.6, 0.8))
+			_blob(line[i], width + (0.0 if room == "plaza" else randf_range(-0.6, 0.8)))
 		paths.append(line)
-	_blob(Vector2(centres[lair]), 11.0)
+	_blob(Vector2(centres[lair]), 13.0)
 	sites = []
 	rooms = []
 	far_sites = []
 	for i in order:
 		sites.append(centres[i])
-		rooms.append(Rect2i(centres[i] - Vector2i(7, 7), Vector2i(15, 15)))
+		rooms.append(Rect2i(centres[i] - Vector2i(8, 8), Vector2i(17, 17)))
 		var ways = links.filter(func(l): return i in l).size()
 		if ways == 1 and i != 0 and i != lair: far_sites.append(sites.size() - 1)
 	if far_sites.is_empty(): far_sites = [sites.size() - 2]
+	# water or a drop all round, in place of rock
+	var around = _outside()
+	if around != 0:
+		for i in W * H:
+			if grid[i] == 0: grid[i] = around
 	_add_cover()
-	Terrain.dress(self, area.get("look", area_id))
+	Terrain.dress(self, look)
 	_wall_vault()
 	_open_ways()
 	_seal()
+
+func _outside() -> int:
+	var out: String = Biomes.of(area.get("look", area_id)).get("out", "rock")
+	return 2 if out in ["sea", "lava"] else 3 if out == "abyss" else 0
+
+# where the regions lie and which are joined. The first is the entrance.
+func _arrange(shape: String, count: int) -> Array:
+	var mid = Vector2(W, H) / 2.0
+	var at: Array = []
+	var links: Array = []
+	var turn = randf() * TAU
+	var jitter = func(p: Vector2) -> Vector2i:
+		return Vector2i((p + Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5))).clamp(Vector2(17, 17), Vector2(W - 17, H - 17)))
+	match shape:
+		"ring":
+			for i in count:
+				at.append(jitter.call(mid + Vector2.from_angle(turn + i * TAU / count) * 54.0))
+				links.append([i, (i + 1) % count])
+		"spiral":
+			var r = 58.0
+			var a = turn
+			for i in count:
+				at.append(jitter.call(mid + Vector2.from_angle(a) * r))
+				var step = 27.0 / maxf(r, 14.0)
+				a += step
+				r = maxf(6.0, r - 28.0 * step / TAU)
+				if i > 0: links.append([i - 1, i])
+		"snake", "lanes":
+			var cols = 4 if shape == "snake" else 5
+			var rows = 4 if shape == "snake" else 3
+			var flip_x = randf() < 0.5
+			var flip_y = randf() < 0.5
+			var size = Vector2((W - 34.0) / (cols - 1), (H - 34.0) / (rows - 1))
+			for i in count:
+				var a = i / (cols if shape == "snake" else rows)
+				var b = i % (cols if shape == "snake" else rows)
+				if a % 2 == 1: b = (cols if shape == "snake" else rows) - 1 - b
+				var c = Vector2i(b, a) if shape == "snake" else Vector2i(a, b)
+				if flip_x: c.x = cols - 1 - c.x
+				if flip_y: c.y = rows - 1 - c.y
+				at.append(jitter.call(Vector2(17, 17) + Vector2(c) * size))
+				if i > 0: links.append([i - 1, i])
+			if shape == "lanes":
+				for i in count:
+					for j in range(i + 2, count):
+						if Vector2(at[i] - at[j]).length() < maxf(size.x, size.y) * 1.15 and randf() < 0.35: links.append([i, j])
+		"star":
+			at.append(Vector2i(mid))
+			for i in count - 1:
+				var arm = i % 4
+				var k = i / 4
+				at.append(jitter.call(mid + Vector2.from_angle(turn + arm * PI / 2.0 + k * 0.16) * [27.0, 46.0, 64.0][k]))
+				links.append([0 if k == 0 else i + 1 - 4, i + 1])
+			# the entrance is the end of one arm, not the middle
+			var far = 1 + ((count - 2) / 4) * 4
+			var swap = at[0]
+			at[0] = at[far]
+			at[far] = swap
+			for l in links:
+				for e in 2: l[e] = far if l[e] == 0 else (0 if l[e] == far else l[e])
+		_:
+			var start = Vector2i(randi() % GRID, 0 if randf() < 0.5 else GRID - 1)
+			var cells = [start]
+			var steps = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+			while cells.size() < count:
+				# mostly push on from the newest region, sometimes branch from an older one
+				var from = cells.size() - 1 if randf() < 0.6 else randi() % cells.size()
+				var free = []
+				for d in steps:
+					var c = cells[from] + d
+					if c.x >= 0 and c.y >= 0 and c.x < GRID and c.y < GRID and not c in cells: free.append(c)
+				if free.is_empty(): continue
+				links.append([from, cells.size()])
+				cells.append(free[randi() % free.size()])
+			for i in count:
+				for j in range(i + 1, count):
+					if abs(cells[i].x - cells[j].x) + abs(cells[i].y - cells[j].y) == 1 and not [i, j] in links and randf() < 0.45:
+						links.append([i, j])
+			for c in cells: at.append(jitter.call(Vector2(4 + c.x * CELL + CELL / 2, 4 + c.y * CELL + CELL / 2)))
+	return [at, links]
+
+# cut one region out of the rock
+func _region(at: Vector2, room: String):
+	match room:
+		"plaza":
+			var half = Vector2i(randi_range(11, 13), randi_range(11, 13))
+			_cut(Rect2i(Vector2i(at) - half, half * 2))
+			for k in 2:
+				var h = Vector2i(randi_range(5, 8), randi_range(5, 8))
+				var off = Vector2i(Vector2.from_angle(randi() % 4 * PI / 2.0) * 12.0)
+				_cut(Rect2i(Vector2i(at) + off - h, h * 2))
+		"octagon":
+			var r = randf_range(12.0, 14.0)
+			for y in range(-int(r), int(r) + 1):
+				for x in range(-int(r), int(r) + 1):
+					if absf(x) + absf(y) <= r * 1.38: _cut(Rect2i(int(at.x) + x, int(at.y) + y, 1, 1))
+		"plain":
+			_blob(at, randf_range(14.0, 16.0))
+			for k in 6: _blob(at + Vector2.from_angle(randf() * TAU) * randf_range(8.0, 13.0), randf_range(6.0, 9.0))
+		"isle":
+			_blob(at, randf_range(10.5, 12.0))
+			for k in 4: _blob(at + Vector2.from_angle(randf() * TAU) * randf_range(7.0, 10.0), randf_range(3.5, 5.5))
+		_:
+			_blob(at, randf_range(10.0, 12.5))
+			for k in 6: _blob(at + Vector2.from_angle(randf() * TAU) * randf_range(6.0, 11.0), randf_range(4.0, 8.0))
+
+func _cut(r: Rect2i):
+	_carve(r.intersection(Rect2i(3, 3, W - 6, H - 6)))
 
 # pockets that cannot be walked to are filled in
 # a ring wall with four ways in, round a region off the main road
@@ -281,7 +376,7 @@ func _seal():
 				reach[n] = 1
 				todo.append(n)
 	for i in W * H:
-		if grid[i] == 1 and reach[i] == 0: grid[i] = 0
+		if grid[i] == 1 and reach[i] == 0: grid[i] = _outside()
 
 func _blob(at, radius):
 	var r = int(ceil(radius))
@@ -293,7 +388,7 @@ func _blob(at, radius):
 func _add_cover():
 	var tries = sites.size() * 60
 	var placed = 0
-	while tries > 0 and placed < sites.size() * 4:
+	while tries > 0 and placed < sites.size() * (2 if _outside() != 0 else 4):
 		tries -= 1
 		var at = Vector2i(randi_range(6, W - 7), randi_range(6, H - 7))
 		if grid[at.y * W + at.x] == 0: continue
@@ -308,7 +403,7 @@ func _add_cover():
 		if not clear: continue
 		for y in range(-3, 4):
 			for x in range(-3, 4):
-				if Vector2(x, y).length() + randf_range(-0.5, 0.5) <= radius: grid[(at.y + y) * W + at.x + x] = 0
+				if Vector2(x, y).length() + randf_range(-0.5, 0.5) <= radius: grid[(at.y + y) * W + at.x + x] = _outside()
 		placed += 1
 
 # a free spot somewhere in the open, at least `away` from each of the given points
@@ -430,8 +525,8 @@ func _populate():
 	# roaming packs in the open country between
 	var lair = Vector2(sites.back())
 	var avoid = [Vector2(sites[0]), Vector2(sites[0]), lair] + heart
-	for i in area.rooms:
-		var spot = _wild_spot(avoid, 10.0)
+	for i in area.rooms * 2:
+		var spot = _wild_spot(avoid, 11.0)
 		if spot == null or spot.distance_to(Vector2(sites[0])) < 15.0: continue
 		avoid.append(spot)
 		_pack(spot, randi_range(3, 5) + extra, 3.5, types)
@@ -470,8 +565,8 @@ func _place_points():
 func _place_chests():
 	var taken = [Vector2(sites[0]), Vector2(sites.back())]
 	if vault_site >= 0: taken.append(Vector2(sites[vault_site]))  # nothing shares the reliquary
-	for i in 7:
-		var p = _wild_spot(taken, 12.0)
+	for i in 10:
+		var p = _wild_spot(taken, 14.0)
 		if p == null: continue
 		taken.append(p)
 		props.append({"pos": p, "kind": "chest", "used": false})

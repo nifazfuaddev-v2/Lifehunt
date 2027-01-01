@@ -1,4 +1,5 @@
 extends RefCounted
+const Biomes = preload("res://scripts/biomes.gd")
 # What makes one area look unlike another: water and bridges, chasms, ruins,
 # groves, camps and one great landmark. Run by the host while the map is made.
 #
@@ -68,8 +69,26 @@ static func dress(w, look: String):
 		"chasm": _pools(w, 3, 12)
 	_landmark(w, t[2])
 	for f in t[1]:
-		for i in f[1] * 2:
+		if f[0] == "grove_oak": continue  # these areas grow their own trees
+		for i in f[1] * 3:
 			_feature(w, f[0])
+	for big in Biomes.of(look).get("big", []):
+		for i in big[3]:
+			_cluster(w, big)
+
+# a stand of one of the area's own things
+static func _cluster(w, big: Array):
+	var p = _space(w, 1.8)
+	if p == null: return
+	var want = randi_range(1, 4)
+	var put = []
+	for i in 16:
+		if put.size() >= want: break
+		var q = p if put.is_empty() else p + Vector2.from_angle(randf() * TAU) * randf_range(1.8, 4.5)
+		var block: float = big[4]
+		if put.any(func(o): return o.distance_to(q) < block * 2.0 + 0.6) or not _clear(w, q, block + 0.2): continue
+		put.append(q)
+		_add(w, "f:%s:%s:%s:%d" % [big[0], big[1], big[2], randi() % 3], q, randf() * TAU, randf_range(0.8, 1.25), block)
 
 # ---------- where things may go ----------
 static func _path_dist(w, p: Vector2) -> float:
@@ -95,7 +114,7 @@ static func _clear(w, c: Vector2, r: float) -> bool:
 static func _space(w, r: float, tries := 90):
 	for i in tries:
 		var site = Vector2(w.sites[randi() % w.sites.size()])
-		var p = site + Vector2.from_angle(randf() * TAU) * randf_range(r + 3.0, r + 12.0)
+		var p = site + Vector2.from_angle(randf() * TAU) * randf_range(r + 3.0, r + 17.0)
 		if _clear(w, p, r): return p
 	return null
 
@@ -151,7 +170,7 @@ static func _course(w) -> Dictionary:
 				var q = Vector2i(int(c.x) + x, int(c.y) + y)
 				if q.x < 2 or q.y < 2 or q.x >= w.W - 2 or q.y >= w.H - 2: continue
 				if Vector2(q.x + 0.5, q.y + 0.5).distance_to(c) > 2.9: continue
-				if w.grid[q.y * w.W + q.x] == 0: continue
+				if w.grid[q.y * w.W + q.x] != 1: continue
 				cells[q] = cells.get(q, false) or ford
 		t += 0.6
 	return cells

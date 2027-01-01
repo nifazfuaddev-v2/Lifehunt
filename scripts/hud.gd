@@ -312,7 +312,7 @@ func _minimap(w, sz):
 	if minimap == null or minimap.world != w:
 		if minimap: minimap.queue_free()
 		minimap = MapView.new()
-		minimap.setup(w, 1.25)
+		minimap.setup(w, 1.25 * minf(1.0, 120.0 / w.W))
 		minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(minimap)
 	minimap.position = Vector2(sz.x - minimap.size.x - 10, 10)

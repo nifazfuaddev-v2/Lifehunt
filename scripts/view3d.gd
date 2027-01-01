@@ -3,6 +3,8 @@ extends Node3D
 # world.gd works in tiles; one tile is TILE metres here.
 
 const D = preload("res://scripts/data.gd")
+const Biomes = preload("res://scripts/biomes.gd")
+const Flora = preload("res://scripts/flora.gd")
 const M = preload("res://scripts/mats.gd")
 const Actor = preload("res://scripts/actor.gd")
 const World = preload("res://scripts/world.gd")
@@ -276,6 +278,9 @@ func clear():
 func prop_mesh(n: String, tints := {}) -> Mesh:
 	var key = n + str(tints)
 	if meshes.has(key): return meshes[key]
+	if n.begins_with("f:"):
+		var part = n.split(":")
+		return Flora.mesh(part[1], part[2], part[3], int(part[4]))
 	var scn = Actor.scene(n)
 	var mi = _find_mesh(scn)
 	var mesh: Mesh = mi.mesh.duplicate()
@@ -364,6 +369,17 @@ func build(world):
 	var grim = dressing in ["ash", "shore", "ashfort"]  # black things on black ground need more light
 	env.ambient_light_energy = 2.1 if grim else 1.45
 	sun.light_energy = 2.5 if grim else 1.8
+	var biome: Dictionary = {} if world.is_town else Biomes.of(look_of(world))
+	var under = Color(look[5])
+	env.background_color = Color("05060a")
+	if not biome.is_empty():
+		var light: Array = biome.light
+		env.ambient_light_color = Color(light[0])
+		env.ambient_light_energy = light[1] * 0.74
+		sun.light_color = Color(light[2])
+		sun.light_energy = light[3] * 0.8
+		if biome.out == "abyss": under = Color(biome.ground[4]).darkened(0.65)
+		env.background_color = Color(biome.light[0]).darkened(0.93)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(world.grid)
 	_ground(world, look, rng)
@@ -389,13 +405,17 @@ void fragment(){
 """
 	var rm := ShaderMaterial.new()
 	rm.shader = rs
-	rm.set_shader_parameter("color", Color(look[5]))
+	rm.set_shader_parameter("color", under)
 	river.material_override = rm
 	scenery.add_child(river)
 	# walls: tall behind the ground, low where they would hide it
 	var tints = {"stone": look[2], "stone_dark": Color(look[2]).darkened(0.4).to_html(false)}
 	var lists := {}
 	var cover := []
+	batch = {}
+	var styles = {"rock": ["cell_rock", 3, "cell_rocklow", 2], "stone": ["cell_wall", 3, "cell_low", 2], "moss": ["cell_moss", 3, "cell_mosslow", 2],
+		"ash": ["cell_ash", 3, "cell_ashlow", 2], "log": ["cell_log", 2, "cell_loglow", 2]}
+	var grove = biome.get("out", "") == "grove"
 	for y in world.H:
 		for x in world.W:
 			if _open(x, y, world): continue
@@ -408,7 +428,14 @@ void fragment(){
 				and (_open(x, y - 1, world) or _open(x, y - 2, world)) and (_open(x, y + 1, world) or _open(x, y + 2, world))
 			var front = _open(x - 1, y, world) or _open(x, y - 1, world) or _open(x - 1, y - 1, world)
 			var low = front or inside
-			var w = dr.get("walls", ["cell_wall", 3, "cell_low", 2])
+			if grove:  # a wood, not a wall
+				var wall: Array = biome.wall
+				for k in (1 if low else 2):
+					if rng.randf() < 0.25: continue
+					var q = Vector2(x + rng.randf(), y + rng.randf())
+					_batch("f:%s:%s:%s:%d" % [wall[0], wall[1], wall[2], rng.randi() % 3], at(q), rng.randf() * TAU, rng.randf_range(0.3, 0.45) if low else rng.randf_range(0.8, 1.2))
+				continue
+			var w = styles.get(biome.get("out", ""), dr.get("walls", ["cell_wall", 3, "cell_low", 2]) if biome.is_empty() else styles.stone)
 			var n = w[2] + str(rng.randi_range(0, w[3] - 1)) if low else w[0] + str(rng.randi_range(0, w[1] - 1))
 			if inside: cover.append(Vector2i(x, y))
 			var t = Transform3D(Basis(Vector3.UP, rng.randi_range(0, 3) * PI * 0.5), at(Vector2(x + 0.5, y + 0.5)))
@@ -430,14 +457,14 @@ void fragment(){
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			scenery.add_child(mmi)
-	if dr.has("forest"): _forest(world, rng, dr.forest)
+	if dr.has("forest") and not grove and (biome.is_empty() or biome.out in ["moss", "ash"]): _forest(world, rng, dr.forest)
 	for c in cover:
+		if grove: continue
 		if dr.has("cover"):
 			if (c.x + c.y) % 3 == 0: _place(dr.cover, at(Vector2(c) + Vector2(0.5, 0.5), 0.25), rng.randf() * TAU, rng.randf_range(0.7, 0.95))
 		elif dressing == "" and (c.x + c.y) % 2 == 0: _place("column_c" if (c.x % 4) < 2 else "column_b", at(Vector2(c) + Vector2(0.5, 0.5), 0.45), rng.randf() * TAU, 0.85)
 	var fire = Color(look[4])
 	var free = func(p: Vector2): return not world.solid(p)
-	batch = {}
 	# things standing along the far walls, and litter on the ground
 	for y in range(1, world.H - 1):
 		for x in range(1, world.W - 1):
@@ -495,8 +522,10 @@ void fragment(){
 			_: _place("altar", head, 0.0)
 		for i in [-1, 1]: _brazier(at(Vector2(r.position.x + r.size.x * 0.5 + i * 2.6, r.position.y + 1.4)), fire)
 	_terrain(world)
+	if not biome.is_empty(): _cover(world, biome, rng)
 	_flush_batch()
-	if dr.has("fall"): _weather(dr.fall)
+	var air: String = dr.get("fall", "") if biome.is_empty() else biome.air
+	if air != "": _weather(air)
 	if world.is_town:
 		for f in Hubs.LAYOUTS[world.area_id].fires: _brazier(at(Vector2(f[0], f[1])), fire)
 
@@ -517,8 +546,29 @@ func _flush_batch():
 		for i in batch[key].size(): mm.set_instance_transform(i, batch[key][i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		if key[0].begins_with("f:") and key[0].split(":")[1] in SMALL: mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		scenery.add_child(mmi)
 	batch = {}
+
+const SMALL = ["grass", "reed", "fern", "tendril", "flower", "leaf", "pebble", "mound", "shard", "shroom", "skull", "candle"]
+
+# the area's own ground cover, growing in drifts
+func _cover(world, biome: Dictionary, rng: RandomNumberGenerator):
+	var k := 0
+	for small in biome.small:
+		var noise := FastNoiseLite.new()
+		noise.seed = rng.randi()
+		noise.frequency = 0.11
+		var thick: float = small[2]
+		var name = "f:%s:%s:%s:" % [small[0], small[1], small[1]]
+		for y in range(1, world.H - 1):
+			for x in range(1, world.W - 1):
+				if _code(x, y, world) != 1 or Vector2i(x, y) in world.decks: continue
+				var drift = noise.get_noise_2d(x, y)
+				if rng.randf() > thick * (2.4 if drift > 0.08 else 0.12): continue
+				var q = Vector2(x + rng.randf(), y + rng.randf())
+				if _code(int(q.x), int(q.y), world) != 1: continue
+				_batch(name + str(rng.randi() % 3), at(q), rng.randf() * TAU, rng.randf_range(0.7, 1.25))
 
 # waypoints, checkpoints and chests
 const PROP_MODELS = {"waypoint": ["waypoint", "waypoint"], "checkpoint": ["checkpoint", "checkpoint"],
@@ -598,10 +648,23 @@ func _ground(world, look, rng: RandomNumberGenerator):
 						var near = clampf(1.6 - Vector2(x, y).distance_to(p) * 0.65, 0.0, 1.0)
 						if near > worn.get(Vector2i(x, y), 0.0): worn[Vector2i(x, y)] = near
 	var shade := {}
+	var biome: Dictionary = {} if world.is_town else Biomes.of(look_of(world))
+	var own = not biome.is_empty()
+	var grove = own and biome.out == "grove"
 	var colour = func(x: int, y: int) -> Color:
 		var key = Vector2i(x, y)
 		if shade.has(key): return shade[key]
 		var c = Color(0.8, 0.8, 0.8)
+		if own:  # the shader does the colouring; only light and shade here
+			c = Color(0.85, 0.85, 0.85).lerp(Color(1.0, 0.97, 0.9), worn.get(key, 0.0))
+			var damp = 0
+			for d in [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]:
+				var code = _code(x + d.x, y + d.y, world)
+				if code == 2 or code == 3: damp += 1
+				elif code == 0: damp += 1
+			c = c.darkened(0.1 * damp)
+			shade[key] = c
+			return c
 		var n = smoothstep(0.02, 0.38, noise.get_noise_2d(x, y))
 		c = c.lerp(Color(patch.r * 0.72, patch.g * 0.72, patch.b * 0.72), n)
 		c = c.lerp(Color(0.55, 0.52, 0.5), smoothstep(0.1, 0.45, noise.get_noise_2d(x + 300, y - 170)) * 0.7)
@@ -617,7 +680,9 @@ func _ground(world, look, rng: RandomNumberGenerator):
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for y in world.H:
 		for x in world.W:
-			if not _floor(x, y, world): continue
+			if not _floor(x, y, world):
+				# under a wood the ground carries on beneath the trees
+				if not grove or _code(x, y, world) != 0 or not (_open(x - 2, y, world) or _open(x + 2, y, world) or _open(x, y - 2, world) or _open(x, y + 2, world) or _open(x - 1, y - 1, world) or _open(x + 1, y + 1, world)): continue
 			var c = [Vector2i(x, y), Vector2i(x + 1, y), Vector2i(x + 1, y + 1), Vector2i(x, y + 1)]
 			for i in [0, 1, 2, 0, 2, 3]:
 				st.set_normal(Vector3.UP)
@@ -627,12 +692,86 @@ func _ground(world, look, rng: RandomNumberGenerator):
 				st.add_vertex(Vector3(c[i].x, 0, c[i].y) * TILE)
 	var ground := MeshInstance3D.new()
 	ground.mesh = st.commit()
+	if own:
+		ground.material_override = _ground_material(biome.ground)
+		scenery.add_child(ground)
+		return
 	var gm: StandardMaterial3D = M.all()[look[0]].duplicate()
 	gm.albedo_color = Color(look[1]).lightened(0.12)
 	gm.vertex_color_use_as_albedo = true
 	gm.uv1_scale = Vector3.ONE * (0.28 if look[0] == "flag" else 0.16 if look[0] == "snow" else 0.22)
 	ground.material_override = gm
 	scenery.add_child(ground)
+
+const GROUND_SHADER = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D detail : source_color, repeat_enable, filter_linear_mipmap;
+uniform vec3 base_a : source_color;
+uniform vec3 base_b : source_color;
+uniform vec3 accent : source_color;
+uniform float glow = 0.0;
+uniform float tile_scale = 0.2;
+uniform int pattern = 0;
+varying vec2 wp;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec2 h2(vec2 p){return vec2(h(p), h(p+vec2(19.7,7.3)));}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return n(p)*0.55+n(p*2.1)*0.3+n(p*4.3)*0.15;}
+// distance to the nearest edge between scattered cells, and that cell's number
+vec2 cells(vec2 p){
+	vec2 i=floor(p), f=fract(p); float a=8.0, b=8.0, id=0.0;
+	for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+		vec2 g=vec2(float(x),float(y)); float d=length(g+h2(i+g)*0.8+0.1-f);
+		if(d<a){b=a;a=d;id=h(i+g);} else if(d<b){b=d;}
+	}
+	return vec2(b-a,id);
+}
+void vertex(){ wp = (MODEL_MATRIX*vec4(VERTEX,1.0)).xz; }
+void fragment(){
+	vec2 p = wp;
+	float big = fbm(p*0.09);
+	vec3 c = mix(base_a, base_b, smoothstep(0.38,0.62,big));
+	float mark = 0.0;
+	float rough = 0.9;
+	if (pattern == 0) { c = mix(c, base_b*0.7, smoothstep(0.55,0.75,fbm(p*0.35+11.0))*0.6); mark = step(0.93, n(p*5.0))*0.5; }
+	else if (pattern == 1) { vec2 v = cells(p*0.55+fbm(p*0.6)*0.7); float line = 1.0-smoothstep(0.02,0.1,v.x); c *= 0.85+0.3*v.y; mark = line*smoothstep(0.3,0.7,fbm(p*0.13+4.0)+0.1); c = mix(c, base_b*0.5, line); }
+	else if (pattern == 2) { vec2 q = p/2.4; vec2 i = floor(q), f = fract(q); float grout = 1.0-step(0.035,min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))); c *= 0.82+0.36*h(i); c = mix(c, base_b*0.4, grout); mark = grout*smoothstep(0.5,0.75,fbm(p*0.3)); }
+	else if (pattern == 3) { float w = sin((p.x*0.8+p.y*0.5)*3.2 + fbm(p*0.4)*6.0); c = mix(c*0.82, c*1.18, smoothstep(-0.4,0.8,w)); mark = step(0.94, n(p*3.5))*step(0.5,n(p*0.3)); }
+	else if (pattern == 4) { float v = abs(fbm(p*0.22+fbm(p*0.5)*0.6)-0.5); float v2 = abs(fbm(p*0.5+7.0)-0.5); mark = max(1.0-smoothstep(0.0,0.025,v), (1.0-smoothstep(0.0,0.012,v2))*0.5); c = mix(c, base_b*0.6, 1.0-smoothstep(0.0,0.09,v)); }
+	else if (pattern == 5) { float s = n(p*vec2(9.0,3.0)+fbm(p)*3.0); c *= 0.72+0.56*s; c = mix(c, base_b*0.75, smoothstep(0.55,0.7,fbm(p*0.3+3.0))); mark = step(0.965, n(p*6.0))*step(0.55,n(p*0.22)); }
+	else if (pattern == 6) { vec2 r = vec2(1.0,1.732); vec2 q = p*0.75; vec2 a = mod(q,r)-r*0.5, b = mod(q-r*0.5,r)-r*0.5; vec2 g = dot(a,a)<dot(b,b)?a:b; vec2 id = q-g; float e = 0.5-max(abs(g.x), dot(abs(g), normalize(r))); float grout = 1.0-smoothstep(0.02,0.055,e); c *= 0.75+0.5*h(floor(id*3.0)); c = mix(c, base_b*0.35, grout); mark = grout*smoothstep(0.52,0.72,fbm(p*0.18+2.0)); }
+	else if (pattern == 7) { float row = floor(p.y*1.6); float x = p.x*0.45+h(vec2(row,1.0)); vec2 f = vec2(fract(x), fract(p.y*1.6)); c *= 0.7+0.55*h(vec2(floor(x),row)); c *= 0.9+0.2*n(vec2(p.x*2.0,p.y*18.0)); float gap = max(1.0-step(0.06,f.y), 1.0-step(0.012,f.x)); c = mix(c, accent*0.5, gap); }
+	else if (pattern == 8) { vec2 v = cells(p*0.28+fbm(p*0.5)*0.5); mark = (1.0-smoothstep(0.0,0.035,v.x))*0.8; c = mix(c, base_a*1.15, smoothstep(0.5,0.8,fbm(p*0.7))); rough = mix(0.35,0.8,smoothstep(0.4,0.6,big)); }
+	else if (pattern == 9) { float w = fbm(p*0.2+5.0); float wet = smoothstep(0.52,0.56,w); c *= 0.8+0.4*n(p*3.0); c = mix(c, accent*(0.8+0.3*sin(p.x*3.0+TIME)*sin(p.y*2.0-TIME*0.7)), wet); rough = mix(0.9,0.15,wet); mark = (smoothstep(0.50,0.52,w)-wet)*0.6; }
+	else if (pattern == 10) { vec2 i = floor(p/7.0); vec2 f = p-(i+0.5)*7.0-(h2(i)-0.5)*2.0; float d = length(f); float ring = (1.0-smoothstep(0.03,0.09,abs(d-2.4))) + (1.0-smoothstep(0.02,0.07,abs(d-1.7))); float ticks = step(0.55,h(vec2(floor(atan(f.y,f.x)*5.0),i.x+i.y*7.0)))*step(1.8,d)*step(d,2.3); mark = clamp(ring+ticks,0.0,1.0)*step(0.45,h(i+3.0)); vec2 v = cells(p*0.6); c *= 0.8+0.35*v.y; c = mix(c, base_b*0.5, 1.0-smoothstep(0.01,0.06,v.x)); }
+	else { vec2 q = mat2(vec2(0.707,0.707),vec2(-0.707,0.707))*p/1.7; vec2 i = floor(q), f = fract(q); float odd = mod(i.x+i.y,2.0); c = mix(base_a, base_b, odd)*(0.9+0.2*fbm(p*1.3+odd*9.0)); float edge = 1.0-step(0.025,min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))); mark = edge*0.8; rough = 0.45; }
+	vec3 grain = texture(detail, p*tile_scale).rgb;
+	float lum = dot(grain, vec3(0.33));
+	float average = dot(textureLod(detail, vec2(0.5), 12.0).rgb, vec3(0.33));
+	c *= clamp(1.0+(lum-average)*1.4, 0.55, 1.5);
+	ALBEDO = mix(c, accent, clamp(mark,0.0,1.0)*(glow > 0.0 ? 0.7 : 0.85))*COLOR.rgb;
+	EMISSION = accent*clamp(mark,0.0,1.0)*glow*(0.75+0.25*sin(TIME*1.5+p.x*0.4+p.y*0.3));
+	ROUGHNESS = rough;
+	SPECULAR = 0.3;
+}
+"""
+var ground_shader: Shader
+
+func _ground_material(g: Array) -> ShaderMaterial:
+	if ground_shader == null:
+		ground_shader = Shader.new()
+		ground_shader.code = GROUND_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = ground_shader
+	m.set_shader_parameter("pattern", g[0])
+	m.set_shader_parameter("detail", M.tex(g[1] + "_c"))
+	m.set_shader_parameter("tile_scale", 0.28 if g[1] == "flag" else 0.16 if g[1] == "snow" else 0.22)
+	m.set_shader_parameter("base_a", Color(g[2]))
+	m.set_shader_parameter("base_b", Color(g[3]))
+	m.set_shader_parameter("accent", Color(g[4]))
+	m.set_shader_parameter("glow", g[5])
+	return m
 
 const WATER_SHADER = """
 shader_type spatial;
@@ -653,7 +792,8 @@ void fragment(){
 func _water(world, look):
 	var theme = _theme(world)
 	if theme == null: return
-	var molten = theme[0] in ["lava", "pits"]
+	var around: String = "" if world.is_town else Biomes.of(look_of(world)).get("out", "")
+	var molten = around == "lava" or (around != "sea" and theme[0] in ["lava", "pits"])
 	var wet := SurfaceTool.new()
 	wet.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bank := SurfaceTool.new()
@@ -802,17 +942,21 @@ func _forest(world, rng: RandomNumberGenerator, kinds: Array):
 
 # what drifts in the air: [size, colour, how many, direction, speed, height]
 const WEATHER = {"snow": [0.045, "d8e6ff", 600, Vector3(0.3, -1, 0.1), 1.5, 6.0], "sand": [0.025, "d8b878", 350, Vector3(1, -0.12, 0.4), 3.5, 1.6],
-	"ember": [0.035, "ff7a20", 260, Vector3(0.2, 1, 0.1), 0.7, 0.4], "mist": [1.6, "a8c0c810", 70, Vector3(1, 0, 0.3), 0.35, 0.7]}
+	"ember": [0.035, "ff7a20", 260, Vector3(0.2, 1, 0.1), 0.7, 0.4], "mist": [1.6, "a8c0c810", 70, Vector3(1, 0, 0.3), 0.35, 0.7],
+	"leaf": [0.07, "d89038", 140, Vector3(0.7, -0.5, 0.3), 1.1, 3.5], "spark": [0.028, "ffe8b0", 160, Vector3(0.1, 1, 0.1), 0.35, 0.3],
+	"firefly": [0.04, "d8ff70", 90, Vector3(1, 0.1, 0.5), 0.3, 1.0], "rain": [0.012, "a8c8ffa0", 900, Vector3(0.15, -1, 0.05), 11.0, 7.0],
+	"bubble": [0.05, "c0f0ff80", 110, Vector3(0, 1, 0), 0.5, 0.2], "ash": [0.035, "b8b0a8", 320, Vector3(0.4, -0.5, 0.2), 0.8, 4.0]}
 
 func _weather(kind: String):
 	var k = WEATHER[kind]
 	snow = CPUParticles3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(k[0], k[0] * (0.45 if kind == "mist" else 1.0))
+	q.size = Vector2(k[0], k[0] * (0.45 if kind == "mist" else 22.0 if kind == "rain" else 1.0))
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.albedo_color = Color(k[1])
+	if Color(k[1]).a < 1.0: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if kind == "mist":  # a soft round puff
 		var g := GradientTexture2D.new()
 		g.fill = GradientTexture2D.FILL_RADIAL
