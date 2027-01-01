@@ -1158,6 +1158,20 @@ func sync(world, dt: float, shake: float):
 
 func _zone(z, world):
 	var c = D.ELEMENT_COLORS[z.el]
+	if z.has("orbit"):  # a circling blade
+		orb(at(z.pos, 1.0), 0.16, c, 3.0, Vector3(1.8, 0.35, 0.7))
+		mark(z.pos, z.radius * 0.6, Color(c, 0.5), 0.6)
+		return
+	if z.has("bless"):  # a planted banner
+		orb(at(z.pos, 1.1), 0.05, Color(0.5, 0.35, 0.2), 0.6, Vector3(1, 22, 1))
+		orb(at(z.pos + Vector2(0.25, -0.25), 1.8), 0.22, c, 2.0, Vector3(1.6, 1.2, 0.2))
+		mark(z.pos, z.radius, Color(c, 0.6), 0.9)
+		lamp(at(z.pos, 1.8), c, 1.4, 4.0)
+		return
+	if z.has("totem") and z.get("seek", 0.0) > 0.0:
+		orb(at(z.pos, 1.3 + sin(world.time * 6) * 0.15), 0.22, c, 4.0)
+		lamp(at(z.pos, 1.3), c, 1.8, 4.0)
+		return
 	if z.has("totem"):
 		var n = _take("totem", func(): return MeshInstance3D.new())
 		n.mesh = prop_mesh("urns2")

@@ -1,4 +1,4 @@
-LIFEHUNT  -  Open World, stage 5
+LIFEHUNT  -  Open World, stage 6
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -7,8 +7,14 @@ PLAY (Windows 10/11, 64-bit)
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
 
+OPEN WORLD, STAGE 6: MORE SKILLS
+- 16 new skills (56 in total), including blades that orbit you, a returning axe, a war banner
+  for the whole party, a blink, a hunting storm wisp, plague mines and a curse.
+- Each class has three more skills on its Recommended tab.
+- Co-op: everyone needs this version.
+
 OPEN WORLD, STAGE 5: SKILL GEMS
-- Press K (or the spell book button) for the skill screen. 40 skills; any class can learn any of them.
+- Press K (or the spell book button) for the skill screen. 56 skills; any class can learn any of them.
 - The Recommended tab shows your class's own four and six that suit it. All skills shows everything.
 - Click a slot (RMB, Q, E, R), then click a skill. Learning a new one uses a Skill Gem.
 - New hunters start with two skills. Gems come from the 1st and 3rd main quest of each act,

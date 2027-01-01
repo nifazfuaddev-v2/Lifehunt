@@ -75,16 +75,32 @@ const SKILLS = {
 	"soulsiphon": {"name": "Soul Siphon", "kind": "chain", "el": "chaos", "mult": 1.3, "cost": 14, "cd": 2.0, "jumps": 3, "range": 8.0, "leech": 0.025, "desc": "Leaps between enemies and feeds you."},
 	"stoneskin": {"name": "Stone Skin", "kind": "buff", "el": "phys", "cost": 18, "cd": 14.0, "dur": 6.0, "buff": {"guard": 0.35, "armor": 0.5}, "desc": "Take much less damage for a while."},
 	"secondwind": {"name": "Second Wind", "kind": "buff", "el": "cold", "cost": 22, "cd": 16.0, "dur": 4.0, "buff": {"move": 0.25}, "heal": 0.3, "desc": "Restore life at once and move faster."},
+	"bladeorbit": {"name": "Orbiting Blades", "kind": "orbit", "el": "phys", "mult": 0.6, "cost": 16, "cd": 8.0, "count": 3, "dist": 1.9, "radius": 0.7, "dur": 5.0, "tick": 0.35, "desc": "Three blades circle you and cut what they touch."},
+	"boomerang": {"name": "Returning Axe", "kind": "proj", "el": "phys", "mult": 1.3, "cost": 11, "cd": 1.6, "count": 1, "speed": 13.0, "turn": 0.55, "life": 2.5, "pierce": 99, "size": 0.55, "desc": "Flies out and comes back, hitting both ways."},
+	"bullcharge": {"name": "Bull Charge", "kind": "dash", "el": "phys", "mult": 1.7, "cost": 12, "cd": 4.0, "range": 7.0, "radius": 1.4, "knock": 1.8, "desc": "Rush forward and hurl enemies aside."},
+	"headsman": {"name": "Headsman's Stroke", "kind": "arc", "el": "phys", "mult": 2.4, "cost": 13, "cd": 2.5, "radius": 2.5, "arc": 1.3, "execute": 2.0, "desc": "A heavy chop. Deals double to foes below 35% life."},
+	"caltrops": {"name": "Caltrop Field", "kind": "zone", "el": "phys", "mult": 0.3, "cost": 12, "cd": 6.0, "radius": 2.8, "dur": 6.0, "tick": 0.5, "chill": true, "desc": "Scattered iron that cuts and slows."},
+	"warbanner": {"name": "War Banner", "kind": "banner", "el": "fire", "cost": 25, "cd": 18.0, "radius": 4.0, "dur": 8.0, "bless": {"dmg": 0.25, "speed": 0.15}, "desc": "Plant a banner. Allies near it hit harder and faster."},
+	"combustion": {"name": "Combustion", "kind": "blast", "el": "fire", "mult": 2.2, "cost": 17, "cd": 3.0, "radius": 2.2, "delay": 0.2, "ignite": 0.5, "desc": "Set the air alight at the cursor. Burns what survives."},
+	"firetrail": {"name": "Burning Step", "kind": "dash", "el": "fire", "mult": 1.0, "cost": 14, "cd": 4.0, "range": 6.0, "radius": 1.1, "trail": 0.4, "desc": "Dash and leave fire behind you."},
+	"emberturret": {"name": "Ember Turret", "kind": "totem", "el": "fire", "mult": 1.3, "cost": 26, "cd": 9.0, "dur": 8.0, "rate": 1.0, "explode": 1.5, "desc": "A turret that lobs bursting embers."},
+	"glacialspike": {"name": "Glacial Spike", "kind": "proj", "el": "cold", "mult": 2.6, "cost": 18, "cd": 3.0, "count": 1, "speed": 10.0, "explode": 1.8, "size": 0.6, "freeze": 1.2, "desc": "A great shard that shatters and freezes."},
+	"wintermantle": {"name": "Winter Mantle", "kind": "follow", "el": "cold", "mult": 0.25, "cost": 20, "cd": 12.0, "radius": 2.8, "dur": 7.0, "tick": 0.5, "chill": true, "desc": "A long frost around you that slows all who come near."},
+	"avalanche": {"name": "Avalanche", "kind": "line", "el": "cold", "mult": 1.8, "cost": 18, "cd": 4.0, "count": 8, "radius": 1.3, "freeze": 1.0, "desc": "Ice crashes forward and freezes in its path."},
+	"stormwisp": {"name": "Storm Wisp", "kind": "totem", "el": "light", "mult": 0.7, "cost": 24, "cd": 10.0, "dur": 9.0, "rate": 0.6, "seek": 4.0, "desc": "A spark that hunts enemies and shoots them."},
+	"blink": {"name": "Lightning Blink", "kind": "blink", "el": "light", "mult": 1.8, "cost": 14, "cd": 3.5, "range": 8.0, "radius": 2.0, "desc": "Vanish and appear at the cursor. Both ends strike."},
+	"plaguemines": {"name": "Plague Mines", "kind": "mines", "el": "chaos", "mult": 1.8, "cost": 20, "cd": 6.0, "count": 4, "radius": 1.8, "desc": "A ring of buried traps."},
+	"curse": {"name": "Curse of Frailty", "kind": "curse", "el": "chaos", "mult": 0.4, "cost": 15, "cd": 7.0, "radius": 3.2, "dur": 6.0, "desc": "Enemies at the cursor take 20% more damage."},
 }
 
 # shown first on the skill screen: each class's own four, then ones that suit it
 const RECOMMENDED = {
-	"reaver": ["cleave", "earthsplit", "warleap", "roar", "whirlwind", "groundslam", "reap", "stoneskin", "secondwind", "spearthrow"],
-	"strider": ["splitarrow", "pierceshot", "arrowrain", "snaretrap", "spearthrow", "iceshards", "frostwall", "thundercall", "secondwind", "vortex"],
-	"arcanist": ["fireball", "frostnova", "chainspark", "meteor", "blizzard", "starfall", "balllightning", "flamewall", "iceshards", "stoneskin"],
-	"warden": ["judgement", "sunlance", "consecrate", "idol", "groundslam", "thundercall", "flamewall", "stoneskin", "starfall", "secondwind"],
-	"shade": ["shadowstep", "bladefan", "miasma", "echo", "reap", "vortex", "gravespikes", "soulsiphon", "iceshards", "secondwind"],
-	"brawler": ["flurry", "skykick", "shockwave", "innerfire", "whirlwind", "groundslam", "stoneskin", "secondwind", "reap", "thundercall"],
+	"reaver": ["cleave", "earthsplit", "warleap", "roar", "whirlwind", "groundslam", "reap", "stoneskin", "secondwind", "spearthrow", "bladeorbit", "bullcharge", "warbanner"],
+	"strider": ["splitarrow", "pierceshot", "arrowrain", "snaretrap", "spearthrow", "iceshards", "frostwall", "thundercall", "secondwind", "vortex", "boomerang", "caltrops", "stormwisp"],
+	"arcanist": ["fireball", "frostnova", "chainspark", "meteor", "blizzard", "starfall", "balllightning", "flamewall", "iceshards", "stoneskin", "glacialspike", "combustion", "blink"],
+	"warden": ["judgement", "sunlance", "consecrate", "idol", "groundslam", "thundercall", "flamewall", "stoneskin", "starfall", "secondwind", "warbanner", "headsman", "emberturret"],
+	"shade": ["shadowstep", "bladefan", "miasma", "echo", "reap", "vortex", "gravespikes", "soulsiphon", "iceshards", "secondwind", "curse", "plaguemines", "blink"],
+	"brawler": ["flurry", "skykick", "shockwave", "innerfire", "whirlwind", "groundslam", "stoneskin", "secondwind", "reap", "thundercall", "bullcharge", "firetrail", "bladeorbit"],
 }
 
 # Weapon families: base damage, attacks per second and how the basic attack works.
