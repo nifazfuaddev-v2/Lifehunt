@@ -23,7 +23,7 @@ const H = preload("res://scripts/hunt.gd")
 const Hubs = preload("res://scripts/hubs.gd")
 const Q = preload("res://scripts/quests.gd")
 
-const VERSION = 18  # both sides must match
+const VERSION = 19  # both sides must match
 
 var hero = null
 var world = null

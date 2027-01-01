@@ -121,9 +121,7 @@ func _r(a: float, b: float) -> float:
 
 # ---------- the things ----------
 func _make(kind: String, c1: Color, c2: Color, variant: int) -> Mesh:
-	rng.seed = hash(kind) + variant * 977
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
+	begin(hash(kind) + variant * 977)
 	match kind:
 		"ice", "crystal", "obsidian":
 			var shine = kind == "crystal"
@@ -347,6 +345,14 @@ func _make(kind: String, c1: Color, c2: Color, variant: int) -> Mesh:
 				var h = _r(0.1, 0.36)
 				tube([from, from + Vector3(0, h, 0)], [0.04, 0.035], 6, c1)
 				tube([from + Vector3(0, h, 0), from + Vector3(0, h + 0.1, 0)], [0.025, 0.0], 4, Color(1.0, 0.65, 0.2), Color(0, 0, 0, 0), true)
+	return done()
+
+func begin(seed_: int):
+	rng.seed = seed_
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+
+func done() -> Mesh:
 	st.generate_normals()
 	st.set_material(_solid())
 	var m: ArrayMesh = st.commit()

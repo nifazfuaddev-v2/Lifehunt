@@ -490,7 +490,7 @@ func make_enemy(type, p, rare = false):
 		"dmg": m.dmg * (1.0 + 0.12 * (area.level - 1)) * BAL.ENEMY_DAMAGE * BAL.late(area.level, BAL.LATE_DAMAGE), "speed": m.speed * randf_range(0.9, 1.1), "color": m.color, "el": m.el,
 		"cd": randf_range(0.5, 1.5), "state": "idle", "t": 0.0, "dir": Vector2(), "frozen": 0.0, "flash": 0.0, "burn": 0.0, "burn_t": 0.0, "venom": 0.0, "venom_t": 0.0, "chill": 0.0, "shock": 0.0, "src": 0, "ail": 0,
 		"rare": rare, "boss": false, "mods": [], "xp": int((5 + area.level * 3) * m.hp / 22.0 * BAL.XP * BAL.CROWD_XP * _xp_rate()),
-		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0, "moves": [], "sig": 2.0, "enraged": false}
+		"beast": false, "stag": 0.0, "tough": 1.0, "broken": 0.0, "moves": [], "sig": 2.0, "enraged": false, "dash": 0.55, "ward": 0.0}
 	if rare:
 		var mods = ["Hasty", "Mighty", "Tough", "Frostbound", "Volatile", "Splitting", "Stormbound", "Vampiric"]
 		mods.shuffle()
@@ -1043,7 +1043,7 @@ func _fire(src, from, dir, speed, mult, el, s, h = "", pierce = 0, size = 1.0):
 
 # ---------- damage to monsters, loot ----------
 func damage_enemy(p, e, mult, el, h = ""):
-	if p == null or e.hp <= 0: return
+	if p == null or e.hp <= 0 or e.state == "burrow": return
 	var st = p.hero.st
 	var dmg = randf_range(st.min, st.max) * mult
 	var inc = st.inc_dmg + p.buff_value("dmg") * 100.0 + (st.inc_phys if el == "phys" else st.inc_elem) + st.get("dmg_" + el, 0)
@@ -1061,6 +1061,7 @@ func damage_enemy(p, e, mult, el, h = ""):
 	if h != "" and "stone" in h: more *= 1.25
 	if h != "" and "hunter" in h and e.hp < e.max * 0.35: more *= 1.8
 	dmg *= more
+	if e.get("ward", 0.0) > 0.0: dmg *= 0.5
 	if e.broken > 0.0: dmg *= BAL.STAGGER_DAMAGE
 	var crit = randf() * 100.0 < st.crit
 	if crit: dmg *= 1.8 + st.crit_multi / 100.0
@@ -1156,6 +1157,12 @@ func _on_death(e):
 
 # Everyone in the party gets experience and their own loot.
 func _kill(e):
+	if not e.boss and e.get("ai", "") == "splitter" and e.xp > 0 and e in enemies:  # bursts into two small ones
+		for i in 2:
+			var at = e.pos + Vector2.from_angle(i * PI + randf()) * 0.6
+			var child = make_enemy(e.type, at if not solid(at) else e.pos)
+			child.ai = "swarm"; child.state = "chase"; child.xp = 0; child.r *= 0.65
+			child.hp = e.max * 0.22; child.max = child.hp; child.speed *= 1.4; child.dmg *= 0.6
 	enemies.erase(e)
 	_on_death(e)
 	emit_sound("die_big" if e.boss or e.beast else "die")
@@ -1491,6 +1498,7 @@ func _update_enemy(e, dt):
 	e.flash = max(0.0, e.flash - dt)
 	e.chill = max(0.0, e.chill - dt)
 	e.shock = max(0.0, e.shock - dt)
+	e.ward = max(0.0, e.get("ward", 0.0) - dt)
 	var dps = 0.0
 	if e.burn_t > 0.0:
 		e.burn_t -= dt
@@ -1511,7 +1519,7 @@ func _update_enemy(e, dt):
 		return
 	if e.boss or e.beast: e.stag = max(0.0, e.stag - dt * 0.012)
 	if e.chill > 0.0: dt *= 0.65  # chilled enemies move and act slower
-	if e.state == "leap":  # in the air: lands where the circle was marked
+	if e.state in ["leap", "burrow"]:  # in the air or under ground: comes out where the circle was marked
 		e.t -= dt
 		if e.t <= 0.0:
 			if _fits(e.dest, 0.3): e.pos = e.dest
@@ -1525,6 +1533,12 @@ func _update_enemy(e, dt):
 	var to = tp.pos - e.pos
 	var dist = to.length()
 	var dir = to / max(dist, 0.001)
+	if e.state == "aim":  # drawing back to loose something: rooted while it does
+		e.t -= dt
+		if e.t <= 0.0:
+			_release(e, tp, dir)
+			e.state = "chase"
+		return
 	if e.state == "idle":
 		if dist < (11.0 if e.boss else 9.0) and sees(e.pos, tp.pos):
 			e.state = "chase"
@@ -1547,7 +1561,7 @@ func _update_enemy(e, dt):
 	if e.state == "windup":
 		e.t -= dt
 		if e.t <= 0.0:
-			e.state = "charge"; e.t = 0.55; e.struck = false
+			e.state = "charge"; e.t = e.get("dash", 0.55); e.struck = false
 		return
 	if e.boss:
 		_update_boss(e, dt, dist, dir, tp)
@@ -1574,11 +1588,9 @@ func _update_enemy(e, dt):
 					_windup(e, dir, 0.75 if e.ai == "brute" else 0.55); e.cd = 1.7
 			else: _walk(e, dir * step)
 		"ranged":
-			if dist > 6.5 or not sees(e.pos, tp.pos): _walk(e, dir * step)
-			elif dist < 3.0: _walk(e, -dir * step * 0.7)
+			_keep_range(e, tp, dir, step, 3.0, 6.5)
 			if e.cd <= 0.0 and dist < 9.0 and sees(e.pos, tp.pos):
-				_enemy_shot(e.pos, dir, 6.5, e.dmg, e.el)
-				e.cd = randf_range(1.8, 2.6)
+				_aim(e, dir, 0.4); e.cd = randf_range(2.0, 2.8)
 		"charger":
 			if e.cd <= 0.0 and dist < 6.0 and dist > 2.0:
 				e.state = "windup"; e.t = 0.5; e.dir = dir; e.cd = 3.5
@@ -1598,12 +1610,120 @@ func _update_enemy(e, dt):
 			if dist > 7.0 or not sees(e.pos, tp.pos): _walk(e, dir * step)
 			elif dist < 3.5: _walk(e, -dir * step * 0.7)
 			if e.cd <= 0.0 and dist < 10.0 and sees(e.pos, tp.pos): _support(e, tp, dir)
+		"volley":
+			_keep_range(e, tp, dir, step, 3.0, 5.5)
+			if e.cd <= 0.0 and dist < 8.0 and sees(e.pos, tp.pos):
+				_aim(e, dir, 0.55); e.cd = randf_range(2.8, 3.4)
+		"sniper":
+			_keep_range(e, tp, dir, step, 4.0, 9.0)
+			if e.cd <= 0.0 and dist < 11.0 and sees(e.pos, tp.pos):
+				_aim(e, dir, 0.9); e.cd = randf_range(3.4, 4.2)
+		"nova":
+			if dist > 4.0: _walk(e, dir * step)
+			if e.cd <= 0.0 and dist < 7.0 and sees(e.pos, tp.pos):
+				_aim(e, dir, 0.7); e.cd = randf_range(3.6, 4.4)
+		"turret":
+			if e.cd <= 0.0 and dist < 10.0 and sees(e.pos, tp.pos):
+				_aim(e, dir, 0.6); e.cd = randf_range(2.4, 3.0)
+		"orbiter":
+			if dist > 6.0 or not sees(e.pos, tp.pos): _walk(e, dir * step)
+			elif dist < 3.5: _walk(e, -dir * step)
+			else: _walk(e, dir.orthogonal() * step * (1.0 if e.id % 2 == 0 else -1.0))
+			if e.cd <= 0.0 and dist < 8.0 and sees(e.pos, tp.pos):
+				_aim(e, dir, 0.35); e.cd = randf_range(2.0, 2.8)
+		"spinner":
+			if dist < 2.0 and e.cd <= 0.0:
+				_hostile_blast(e.pos, 2.1, 0.7, e.dmg * 1.1, e.el)
+				_aim(e, dir, 0.7); e.cd = 3.0
+			elif dist > e.r + 0.65: _walk(e, dir * step)
+		"slammer":
+			if dist < 2.8 and e.cd <= 0.0:
+				_hostile_blast(e.pos + dir * 1.5, 1.5, 0.8, e.dmg * 1.4, e.el)
+				_aim(e, dir, 0.8); e.cd = 3.2
+			elif dist > e.r + 0.9: _walk(e, dir * step)
+		"breather":
+			if dist < 4.2 and e.cd <= 0.0 and sees(e.pos, tp.pos):
+				for i in 3:
+					_hostile_blast(e.pos + dir * (1.3 + i * 1.25), 0.75 + i * 0.2, 0.75 + i * 0.07, e.dmg, e.el)
+				_aim(e, dir, 0.75); e.cd = 3.6
+			elif dist > 3.0: _walk(e, dir * step)
+		"hexer":
+			_keep_range(e, tp, dir, step, 3.0, 6.0)
+			if e.cd <= 0.0 and dist < 9.0 and sees(e.pos, tp.pos):
+				zones.append({"pos": tp.pos, "radius": 1.5, "delay": 0.9, "total": 0.9, "dur": 3.5, "tick": 0.5, "next": 0.0, "dmg": e.dmg * 0.35, "el": e.el, "hostile": true})
+				_aim(e, dir, 0.6); e.cd = randf_range(4.2, 5.0)
+		"blinker":
+			if e.cd <= 0.0 and dist > 2.5 and dist < 9.0:
+				var behind = tp.pos - tp.facing.normalized() * 1.2
+				if not solid(behind) and _fits(behind, e.r):
+					add_fx({"kind": "ring", "pos": e.pos, "radius": 0.9, "color": e.color, "t": 0.3, "max": 0.3})
+					e.pos = behind
+					add_fx({"kind": "ring", "pos": e.pos, "radius": 0.9, "color": e.color, "t": 0.3, "max": 0.3})
+					_windup(e, (tp.pos - e.pos).normalized(), 0.6)
+				e.cd = 4.0
+			elif dist < e.r + 0.65:
+				if e.cd <= 2.5:
+					_windup(e, dir, 0.5); e.cd = 3.6
+			else: _walk(e, dir * step)
+		"lunger":
+			if e.cd <= 0.0 and dist > 1.4 and dist < 4.5 and sees(e.pos, tp.pos):
+				e.state = "windup"; e.t = 0.4; e.dir = dir; e.dash = 0.22; e.cd = 2.6
+			elif dist < e.r + 0.65:
+				if e.cd <= 1.6:
+					_windup(e, dir, 0.45); e.cd = 2.4
+			else: _walk(e, dir * step)
+		"burrower":
+			if e.cd <= 0.0 and dist > 2.0 and dist < 8.0:
+				e.state = "burrow"; e.t = 1.1; e.dest = tp.pos; e.cd = 4.5
+				_hostile_blast(tp.pos, 1.3, 1.1, e.dmg * 1.3, e.el)
+			elif dist < e.r + 0.65:
+				if e.cd <= 3.0:
+					_windup(e, dir, 0.55); e.cd = 4.0
+			else: _walk(e, dir * step)
+		"warder", "splitter", "swarm":
+			if e.ai == "warder":
+				e.sig -= dt
+				if e.sig <= 0.0:
+					var allies = enemies.filter(func(o): return o != e and not o.boss and o.ai != "warder" and o.state != "idle" and o.pos.distance_to(e.pos) < 4.5)
+					if not allies.is_empty():
+						for o in allies: o.ward = 3.0
+						add_fx({"kind": "ring", "pos": e.pos, "radius": 4.5, "color": e.color, "t": 0.45, "max": 0.45})
+						e.sig = 6.0
+			if dist < e.r + 0.65:
+				if e.cd <= 0.0:
+					_windup(e, dir, 0.35 if e.ai == "swarm" else 0.6); e.cd = 1.1 if e.ai == "swarm" else 1.8
+			else: _walk(e, dir * step)
 		"bomber":
 			if dist < 1.2:
 				zones.append({"pos": e.pos, "radius": 2.0, "delay": 0.8, "total": 0.8, "dur": 0.0, "blast": true, "dmg": e.dmg, "el": e.el, "hostile": true})
 				e.hp = 0
 				enemies.erase(e)
 			else: _walk(e, dir * step)
+
+func _keep_range(e, tp, dir, step, near, far):
+	if e.pos.distance_to(tp.pos) > far or not sees(e.pos, tp.pos): _walk(e, dir * step)
+	elif e.pos.distance_to(tp.pos) < near: _walk(e, -dir * step * 0.7)
+
+func _aim(e, dir, time):
+	e.state = "aim"
+	e.t = time
+	e.dir = dir
+
+# what leaves the monster when its wind-up ends
+func _release(e, tp, dir):
+	match e.ai:
+		"ranged", "orbiter": _enemy_shot(e.pos, dir, 6.5, e.dmg, e.el)
+		"volley":
+			for i in 5: _enemy_shot(e.pos, dir.rotated((i - 2) * 0.22), 6.0, e.dmg * 0.8, e.el)
+		"sniper": _enemy_shot(e.pos, e.dir, 15.0, e.dmg * 1.8, e.el, 0.28, 1.4)
+		"nova":
+			for i in 10: _enemy_shot(e.pos, Vector2.from_angle(TAU * i / 10.0 + e.id), 5.0, e.dmg * 0.8, e.el)
+		"turret":
+			e.volleys = e.get("volleys", 0) + 1
+			if e.volleys % 2 == 0:
+				for i in 8: _enemy_shot(e.pos, Vector2.from_angle(TAU * i / 8.0), 4.5, e.dmg * 0.8, e.el)
+			else:
+				for i in 3: _enemy_shot(e.pos, dir.rotated((i - 1) * 0.18), 6.5, e.dmg, e.el)
 
 # a monster draws back before it strikes: step away from the red arc
 func _windup(e, dir, time):
@@ -1614,6 +1734,7 @@ func _windup(e, dir, time):
 func _support(e, tp, dir):
 	if e.ai == "caster":
 		_hostile_blast(tp.pos, 1.4, 1.0, e.dmg * 1.4, e.el)
+		_aim(e, dir, 0.7)
 		e.cd = randf_range(2.6, 3.4)
 		return
 	if e.ai == "summoner" and enemies.filter(func(o): return o.xp <= 0 and not o.boss).size() < 6:

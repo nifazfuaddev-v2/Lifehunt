@@ -1,4 +1,4 @@
-LIFEHUNT  -  Round 3, stage 2
+LIFEHUNT  -  Round 3, stage 3
 
 PLAY (Windows 10/11, 64-bit)
   Extract ALL FOUR game downloads into the same folder, so that these sit
@@ -6,6 +6,18 @@ PLAY (Windows 10/11, 64-bit)
   Lifehunt-Models2.pck. Then double-click Lifehunt.exe.
   The game is not code-signed, so Windows may show "Windows protected your PC".
   Click "More info", then "Run anyway".
+
+ROUND 3, STAGE 3: MONSTERS AND ATTACKS
+- 120 monster types (87 new). Every area has at least 3 new ones.
+- New creatures: spiders, serpents, slimes, wraiths, golems, hydras, mimics, floating
+  swords and more, plus new armed people.
+- New ways to fight. Watch for: fans and rings of shots, long-range snipers (red line),
+  ground blasts, burrowers (a moving patch of earth), monsters that appear behind you,
+  warders that shield their allies (blue ring) and oozes that split in two.
+- Your attacks chain: slash, backhand, overhead chop with swords, axes and maces; other
+  weapons have their own set. Weapons leave a trail.
+- Monsters show their attack before it lands.
+- Co-op: everyone needs this version.
 
 ROUND 3, STAGE 2: AREAS
 - All 40 areas have their own ground, colours, light, weather, plants and stones.

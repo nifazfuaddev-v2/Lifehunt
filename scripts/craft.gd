@@ -12,7 +12,22 @@ const PARTS = {
 const MONSTER_PART = {"wretch": "silk", "crab": "hide", "spitter": "fang", "hound": "fang", "bloat": "marrow",
 	"skeleton": "marrow", "brute": "hide", "acolyte": "silk", "wisp": "glow",
 	"mamdo": "silk", "kite": "fang", "dacoit": "fang", "scarecrow": "hide", "haunt": "glow", "taxman": "marrow", "adder": "fang", "eel": "glow", "shellback": "hide", "drummer": "marrow", "mender": "silk", "rotcap": "marrow",
-	"mist": "silk", "goat": "hide", "crow": "fang", "thunderer": "glow", "cairn": "hide", "hollow_monk": "silk", "ashling": "marrow", "keeper": "glow", "fetter": "hide", "vulture": "fang", "cinder": "silk", "scribe": "marrow"}
+	"mist": "silk", "goat": "hide", "crow": "fang", "thunderer": "glow", "cairn": "hide", "hollow_monk": "silk", "ashling": "marrow", "keeper": "glow", "fetter": "hide", "vulture": "fang", "cinder": "silk", "scribe": "marrow",
+	"cave_spider": "silk", "weaver": "silk", "frost_widow": "silk", "shore_scorpion": "fang", "tomb_scorpion": "fang", "marsh_serpent": "fang",
+	"coil_seraph": "fang", "fjord_wyrm": "fang", "styx_ooze": "glow", "tar_ooze": "glow", "bog_jelly": "glow", "dream_jelly": "glow",
+	"watcher": "glow", "doom_eye": "glow", "rune_eye": "glow", "bone_skull": "marrow", "pyre_skull": "marrow", "hel_wraith": "silk",
+	"grave_wraith": "silk", "sand_wraith": "silk", "cairn_walker": "hide", "magma_golem": "hide", "gold_golem": "hide", "night_bat": "fang",
+	"ember_bat": "fang", "grave_moth": "silk", "storm_moth": "silk", "kraken_arm": "hide", "root_maw": "hide", "dryad_husk": "hide",
+	"burnt_ent": "hide", "rime_ent": "hide", "dung_beetle": "hide", "iron_beetle": "hide", "centipede": "fang", "bone_centipede": "fang",
+	"bog_hydra": "fang", "ash_hydra": "fang", "flame_sprite": "glow", "corpse_candle": "glow", "frost_shard": "glow", "void_shard": "glow",
+	"mimic_chest": "hide", "cursed_blade": "glow", "einherjar_blades": "glow", "lantern_shade": "glow", "grave_worm": "hide", "sand_worm": "hide",
+	"ice_boar": "hide", "wild_boar": "hide", "white_stag": "hide", "dead_stag": "hide", "huginn": "fang", "crawling_hand": "marrow",
+	"hex_totem": "marrow", "rune_totem": "marrow", "spore_walker": "silk", "myconid": "silk", "cinder_imp": "fang", "gloom_imp": "fang",
+	"thorn_mantis": "fang", "pale_mantis": "fang", "bog_frog": "hide", "basilisk": "hide", "salamander": "hide", "cretan_bull": "hide",
+	"draugr_bull": "hide", "soul_swarm": "glow", "plague_swarm": "glow", "hoplite": "marrow", "toxotes": "marrow", "lampade": "silk",
+	"maenad": "silk", "hersir": "marrow", "berserk": "fang", "norn": "silk", "einherji": "marrow", "medjay": "marrow",
+	"anubite": "silk", "heka": "silk", "fianna": "hide", "fomor": "hide", "redcap": "glow", "surtling": "marrow",
+	"volva_dead": "silk", "hel_guard": "marrow", "nidhogg_kin": "marrow"}
 
 # which affixes each part can put on an item
 const IMBUE = {

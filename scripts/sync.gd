@@ -8,7 +8,7 @@ const Player = preload("res://scripts/player.gd")
 const H = preload("res://scripts/hunt.gd")
 
 const PLAYER_FIELDS = ["pos", "facing", "life", "mana", "cds", "buffs", "charm_cd", "flasks", "down", "revive", "seq", "moving", "swing", "dodge_t", "rage"]
-const ENEMY_FIELDS = ["id", "type", "name", "pos", "r", "hp", "max", "color", "el", "state", "dir", "frozen", "flash", "rare", "boss", "mods", "ail", "beast", "stag", "broken"]
+const ENEMY_FIELDS = ["id", "type", "name", "pos", "r", "hp", "max", "color", "el", "state", "dir", "frozen", "flash", "rare", "boss", "mods", "ail", "beast", "stag", "broken", "ai", "t"]
 
 # ---------- host side ----------
 static func area_message(w, peer):

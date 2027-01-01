@@ -7,6 +7,7 @@ const Biomes = preload("res://scripts/biomes.gd")
 const Flora = preload("res://scripts/flora.gd")
 const M = preload("res://scripts/mats.gd")
 const Actor = preload("res://scripts/actor.gd")
+const Bestiary = preload("res://scripts/bestiary.gd")
 const World = preload("res://scripts/world.gd")
 const Hero = preload("res://scripts/hero.gd")
 const TILE = 1.2
@@ -1081,6 +1082,12 @@ func _overlay(key: String, c: Color) -> Material:
 		overlays[key] = m
 	return overlays[key]
 
+# the order of blows each weapon strikes in
+const COMBOS = {"sword": ["slash", "back", "chop"], "axe": ["slash", "back", "chop"], "mace": ["slash", "back", "chop"],
+	"dagger": ["slash", "back", "thrust"], "claw": ["slash", "back", "cross"], "spear": ["thrust", "thrust", "slash"],
+	"wand": ["cast"], "staff": ["cast", "cast", "castup"], "bow": ["bow"]}
+const HOLD = {"w_club": "mace", "w_scythe": "staff", "w_shield": "", "w_shield_old": ""}
+
 func _actor(key, model: String, kind: int, s: float) -> Actor:
 	var a = actors.get(key)
 	if a == null:
@@ -1109,32 +1116,37 @@ func _hero(p, world, dt):
 		if shield and not wt in ["bow", "claw", "staff"]: a.equip("w_shield", "grip_l", Vector3(0, 1, 0), 0.95)
 	a.lying = p.down
 	if p.swing > a.get_meta("swing", 0.0) + 0.05:
-		a.attack_t = 1.0
-		a.attack("bow" if wt == "bow" else "cast" if wt in ["wand", "staff"] else "melee", 0.34)
+		var combo: Array = COMBOS.get(wt, ["slash"])
+		var n: int = a.get_meta("blow", 0)
+		if world.time - a.get_meta("blow_at", -9.0) > 1.4: n = 0
+		var style: String = combo[n % combo.size()]
+		a.attack(style, 0.4 if style in ["chop", "castup"] else 0.34, 0.42, true)
+		a.set_meta("blow", n + 1)
+		a.set_meta("blow_at", world.time)
 	a.set_meta("swing", p.swing)
 	if p.dodge_t > 0.05 and not was_dodging.get(key, false): a.roll()
 	was_dodging[key] = p.dodge_t > 0.05
 	var face = p.facing
 	if p.dodge_t > 0.05 and p == world.local: face = p.dodge_dir
 	a.drive(dt, at(p.pos), face, world.time)
+	_swing_fx(a, p.pos, wt, Color(1.0, 0.92, 0.75))
 	var mine = p == world.local
 	mark(p.pos, 0.52, Color(1, 0.9, 0.6, 0.55) if mine else Color(0.4, 1.0, 0.5, 0.7), 0.86)
 	for b in p.buffs: mark(p.pos, 0.68 + 0.05 * sin(world.time * 8), Color(b.color, 0.75), 0.84)
 	return key
 
-func _enemy(e, world, dt):
-	var key = "e%d" % e.id
-	var def = BOSS_MODELS.get(e.type) if e.boss else FOES.get(e.type)
-	if def == null: def = NORSE_BOSSES.get(e.type) if e.boss else NORSE_FOES.get(e.type)
-	if def == null: def = MYTH_BOSSES.get(e.type) if e.boss else MYTH_FOES.get(e.type)
-	if def == null: def = FOES.wretch
-	var base_r = D.BOSSES[e.type].r if e.boss else D.MONSTERS[e.type].r
-	var s = def[2] * clamp(e.r / base_r, 0.8, 1.45)
-	var fresh = not actors.has(key)
-	var a = _actor(key, def[0], def[1], s)
-	if fresh and def[1] == Actor.HUMAN:
-		for w in (MYTH_BOSS_ARMS if e.boss else MYTH_ARMS).get(e.type, []):
-			a.equip(w[0], "grip_" + w[1], WEAPON_UP.get(w[0].substr(2), Vector3(0, 1, 0.1)) if w[0] != "w_scythe" else WEAPON_UP.staff, w[2])
+# what a person-shaped foe holds, and so how it strikes
+func _arm(a: Actor, e, look):
+	var arms: Array = look.arms if look != null else (MYTH_BOSS_ARMS if e.boss else MYTH_ARMS).get(e.type, [])
+	var holds := ""
+	for w in arms:
+		var wt = HOLD.get(w[0], w[0].substr(2))
+		var up: Vector3 = Vector3(0, 1, 0) if wt == "" else WEAPON_UP.get(wt, Vector3(0, 1, 0.1))
+		a.equip(w[0], "grip_" + w[1], up, w[2])
+		if wt != "" and holds == "": holds = wt
+	if look != null:
+		a.dye(Color(look.tint))
+	else:
 		match e.type:
 			"skeleton": a.equip("w_bow", "grip_l", WEAPON_UP.bow)
 			"brute", "glutton": a.equip("w_club", "grip_r", WEAPON_UP.mace, 1.25)
@@ -1155,18 +1167,56 @@ func _enemy(e, world, dt):
 			"raghu":
 				a.equip("w_sword", "grip_r", WEAPON_UP.sword, 1.35); a.equip("w_shield", "grip_l", Vector3(0, 1, 0), 0.85)
 			"zamindar": a.equip("w_scythe", "grip_r", WEAPON_UP.staff, 1.25)
+		if holds == "": holds = {"skeleton": "bow", "brute": "mace", "glutton": "mace", "acolyte": "staff", "osric": "sword", "thornmaw": "axe", "vell": "bow", "maelor": "staff", "mamdo": "axe", "dacoit": "axe", "scarecrow": "mace", "taxman": "staff", "caller": "staff", "gechho": "staff", "overseer": "axe", "raghu": "sword", "zamindar": "staff"}.get(e.type, "claw")
+	a.set_meta("holds", holds if holds != "" else "claw")
+
+func _enemy(e, world, dt):
+	var key = "e%d" % e.id
+	var look = null if e.boss else Bestiary.LOOKS.get(e.type)
+	var base_r = D.BOSSES[e.type].r if e.boss else D.MONSTERS[e.type].r
+	var grow = clamp(e.r / base_r, 0.8, 1.45)
+	var a: Actor = actors.get(key)
+	var s: float = 1.0
+	var def: Array
+	if look != null and look.has("body"):
+		s = look.s * grow * clampf(base_r / 0.4, 0.75, 1.35)
+		def = ["", Actor.CREATURE, look.s]
+		if a == null:
+			a = Actor.new()
+			add_child(a)
+			a.setup_creature(look, s)
+			actors[key] = a
+	else:
+		if look != null: def = [look.model, Actor.HUMAN, look.s]
+		else:
+			var found = BOSS_MODELS.get(e.type) if e.boss else FOES.get(e.type)
+			if found == null: found = NORSE_BOSSES.get(e.type) if e.boss else NORSE_FOES.get(e.type)
+			if found == null: found = MYTH_BOSSES.get(e.type) if e.boss else MYTH_FOES.get(e.type)
+			def = found if found != null else FOES.wretch
+		s = def[2] * grow
+		var fresh = a == null
+		a = _actor(key, def[0], def[1], s)
+		if fresh and def[1] == Actor.HUMAN: _arm(a, e, look)
 	var near = world.nearest_player(e.pos)
 	var target = near.pos if near != null else world.local.pos
 	var face: Vector2 = e.dir if e.state in ["windup", "charge", "leap"] and e.dir.length() > 0.1 else target - e.pos
 	if e.state == "idle": face = Vector2.ZERO
 	var was = a.get_meta("state", "")
 	if e.state != was:
-		if e.state == "melee": a.attack("slam" if e.boss or e.r > 0.55 else "melee", 0.9 if e.boss else 0.75)
-		if e.state == "windup": a.attack("slam", 1.0)
+		_strike_pose(a, e)
 		a.set_meta("state", e.state)
 	if e.flash > 0.0 and not a.get_meta("flash", false) and not e.boss: a.hit()
 	a.set_meta("flash", e.flash > 0.0)
 	var lift = 0.0
+	a.visible = e.state != "burrow"
+	if e.state == "burrow":  # only the churned earth shows where it is going
+		var gone = clampf(1.0 - e.get("t", 0.5) / 1.1, 0.0, 1.0)
+		var under: Vector2 = e.pos.lerp(e.dest, gone) if e.has("dest") else e.pos
+		for i in 5:
+			var q = world.time * 7.0 + i * TAU / 5
+			orb(at(under, 0.08) + Vector3(cos(q), 0, sin(q)) * 0.3, 0.11, Color(0.3, 0.2, 0.12), 1.0)
+		a.position = at(e.pos)
+		return key
 	if e.state == "leap": lift = sin(PI * clamp(1.0 - e.get("t", 0.4) / 0.75, 0.0, 1.0)) * 1.8
 	if def[1] == Actor.ORB:
 		a.drive(dt, at(e.pos), face, world.time)
@@ -1188,6 +1238,21 @@ func _enemy(e, world, dt):
 	elif e.ail & 2: tint = _overlay("venom", Color(0.2, 0.55, 0.05, 0.35))
 	elif e.ail & 4: tint = _overlay("chill", Color(0.1, 0.3, 0.6, 0.35))
 	a.tint(tint)
+	if def[1] == Actor.HUMAN and e.state == "melee": _swing_fx(a, e.pos, a.get_meta("holds", "claw"), Color(1.0, 0.35, 0.2))
+	elif def[1] == Actor.HUMAN: _swing_fx(a, e.pos, a.get_meta("holds", "claw"), Color(e.color))
+	if e.state == "aim":
+		var hands = at(e.pos, a.height * 0.72) + Vector3(e.dir.x, 0, e.dir.y) * 0.45
+		var grow_ = clampf(a.attack_t / maxf(a.hit_at, 0.01), 0.15, 1.0)
+		orb(hands, 0.06 + 0.13 * grow_, Color(e.color), 3.0)
+		for i in 5:
+			var q = world.time * 6.0 + i * TAU / 5
+			orb(hands + Vector3(cos(q), sin(q * 1.7) * 0.5, sin(q)) * (0.7 * (1.0 - grow_) + 0.12), 0.035, Color(e.color), 3.0)
+		if e.get("ai", "") == "sniper": line(at(e.pos, 0.07), at(e.pos + e.dir * 10.0, 0.07), 0.05, Color(1.0, 0.2, 0.15))
+	if e.get("ward", 0.0) > 0.0:
+		mark(e.pos, e.r + 0.28, Color(0.45, 0.8, 1.0, 0.75), 0.8)
+		for i in 3:
+			var q = world.time * 2.5 + i * TAU / 3
+			orb(at(e.pos, a.height * 0.6) + Vector3(cos(q), 0, sin(q)) * (e.r + 0.35), 0.06, Color(0.5, 0.85, 1.0), 3.0)
 	if e.boss: mark(e.pos, e.r + 0.25, Color(0.9, 0.1, 0.05, 0.4), 0.94)
 	if e.rare: mark(e.pos, e.r + 0.2, Color(1.0, 0.8, 0.25, 0.8), 0.88)
 	if e.beast: mark(e.pos, e.r + 0.34 + 0.05 * sin(world.time * 6), Color(0.95, 0.25, 0.5, 0.8), 0.9)
@@ -1202,6 +1267,73 @@ func _enemy(e, world, dt):
 		for i in 3: orb(at(e.pos, fposmod(world.time * 1.3 + i * 0.4, 1.4)) + Vector3(sin(world.time * 7 + i * 2) * 0.25, 0, cos(i * 2.0) * 0.25), 0.04, Color(1.0, 0.5, 0.1))
 	a.set_meta("enemy", [e.pos, e.boss])
 	return key
+
+# the body acts out what the monster is about to do
+func _strike_pose(a: Actor, e):
+	var holds: String = a.get_meta("holds", "claw")
+	var ai: String = e.get("ai", "")
+	var left: float = e.get("t", 0.5)
+	match e.state:
+		"melee":  # the blow lands when the wind-up runs out
+			if e.boss: left *= 0.5
+			var combo: Array = {"bow": ["slash"], "staff": ["chop"], "wand": ["slash"], "mace": ["chop", "slash"]}.get(holds, COMBOS.get(holds, ["slash"]))
+			if holds == "claw": combo = ["cross", "slash", "back"]
+			var n: int = a.get_meta("blow", 0)
+			a.set_meta("blow", n + 1)
+			var style: String = "slam" if (e.boss and n % 3 == 2) or (e.r > 0.55 and n % 2 == 0) else combo[n % combo.size()]
+			a.attack(style, left / 0.6, 0.6, true)
+		"aim":
+			var style = "bow" if holds == "bow" else "spin" if ai == "spinner" else "slam" if ai == "slammer" \
+				else "castup" if ai in ["caster", "nova", "turret", "hexer"] else "cast"
+			a.attack(style, left / 0.62, 0.62, true)
+		"windup": a.attack("crouch", left * 1.25, 0.75, true)
+		"leap": a.attack("slam", left * 1.1, 0.88, true)
+
+# the streak a weapon leaves, and the sparks where it lands
+func _swing_fx(a: Actor, pos: Vector2, holds: String, col: Color):
+	if a.attack_t >= 1.0: return
+	var k: String = a.attack_kind
+	var reach = {"dagger": 0.85, "claw": 0.8, "spear": 1.35, "axe": 1.2, "mace": 1.15, "staff": 1.2}.get(holds, 1.1) * a.model.scale.x
+	var past = clampf((a.attack_t - a.hit_at * 0.7) / maxf(a.hit_at * 0.55, 0.01), 0.0, 1.6)
+	if past <= 0.0 or past >= 1.6: return
+	var fade = 1.0 - clampf((past - 1.0) / 0.6, 0.0, 1.0)
+	var at0 = at(pos, 1.0 * a.model.scale.x)
+	var fwd = Vector3(sin(a.yaw), 0, cos(a.yaw))
+	var side = Vector3(cos(a.yaw), 0, -sin(a.yaw))
+	if k in ["cast", "castup", "bow"]:
+		var burst = at0 + fwd * 0.8 + Vector3(0, 0.25, 0)
+		for i in 7:
+			var q = i * TAU / 7
+			orb(burst + (side * cos(q) + Vector3(0, sin(q), 0)) * past * 0.5, 0.05 * fade + 0.01, col, 3.5)
+		return
+	if k == "crouch": return
+	if k == "thrust":
+		var tip = at0 + fwd * (0.5 + reach * minf(past, 1.0))
+		line(tip - fwd * reach * 0.8, tip, 0.09 * fade, col)
+		return
+	# an arc swept by the blade: a fan of short strokes, the newest the thickest
+	var head_ = minf(past, 1.0)
+	for i in 10:
+		var u = head_ - (9 - i) * 0.07
+		if u < 0.0: continue
+		var p = [u, u - 0.1]
+		var ends = p.map(func(v):
+			var ang = lerpf(1.9, -1.7, clampf(v, 0.0, 1.0))
+			if k == "back": ang = -ang
+			if k in ["chop", "slam"]:
+				var tip_ = lerpf(-0.2, 2.5, clampf(v, 0.0, 1.0))
+				return at0 + (fwd * sin(tip_) + Vector3(0, cos(tip_), 0)) * reach
+			var out = fwd * cos(ang) + side * sin(ang)
+			return at0 + out * reach + Vector3(0, sin(ang) * 0.25, 0))
+		var w = (0.02 + 0.012 * i) * fade
+		line(ends[0], ends[1], w, col)
+		if k == "cross": line(ends[0] - Vector3(0, 0.3, 0), ends[1] - Vector3(0, 0.3, 0), w * 0.7, col)
+	if k == "slam" and past > 0.8:
+		mark(pos + Vector2(fwd.x, fwd.z) * 0.9, 0.4 + (past - 0.8) * 1.6, Color(col.r, col.g, col.b, 0.8 * fade), 0.75)
+	if past > 0.75 and past < 1.25:
+		for i in 5:
+			var q = i * 1.9
+			orb(at0 + fwd * (reach * 0.95) + (side * cos(q) + Vector3(0, sin(q), 0)) * (past - 0.75) * 0.9, 0.035, col, 4.0)
 
 # where the health bar of a monster goes, in screen pixels
 func head_point(e) -> Vector2:
